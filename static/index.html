@@ -1,0 +1,514 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>IntelliDiary — Quiet Notes & Recall</title>
+  <style>
+    :root {
+      --bg: #f7f4ee;
+      --surface: #fcfaf6;
+      --surface-alt: #f1ece2;
+      --ink: #2c2a27;
+      --muted: #6c675f;
+      --border: #e3ddd0;
+      --accent: #3f6254;
+      --accent-soft: #e6efe9;
+      --warn-bg: #fbf2e4;
+      --warn-ink: #8a5319;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      padding: 2.5rem 1.25rem 4rem;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+      line-height: 1.65;
+    }
+
+    .container {
+      max-width: 780px;
+      margin: 0 auto;
+    }
+
+    header {
+      margin-bottom: 2rem;
+      padding-bottom: 1rem;
+      border-bottom: 1px solid var(--border);
+    }
+
+    header h1 {
+      margin: 0;
+      font-family: Georgia, "Times New Roman", serif;
+      font-weight: 500;
+      font-size: 1.85rem;
+      letter-spacing: -0.01em;
+    }
+
+    header p {
+      margin: 0.25rem 0 0;
+      color: var(--muted);
+      font-size: 0.95rem;
+    }
+
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 1.5rem;
+      margin-bottom: 1.5rem;
+      box-shadow: 0 2px 10px rgba(44, 42, 39, 0.03);
+    }
+
+    .panel h2 {
+      margin: 0 0 0.85rem;
+      font-family: Georgia, "Times New Roman", serif;
+      font-weight: 500;
+      font-size: 1.2rem;
+    }
+
+    .topbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 1rem;
+      margin-bottom: 1.25rem;
+      font-size: 0.9rem;
+      color: var(--muted);
+    }
+
+    .row {
+      display: flex;
+      gap: 0.65rem;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+
+    input, textarea, select {
+      font: inherit;
+      color: var(--ink);
+      background: #fffefa;
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 0.55rem 0.75rem;
+      outline: none;
+      transition: border-color 0.15s ease;
+    }
+
+    input:focus, textarea:focus, select:focus {
+      border-color: var(--accent);
+    }
+
+    textarea {
+      width: 100%;
+      min-height: 125px;
+      resize: vertical;
+      margin: 0.65rem 0 0.85rem;
+      font-family: Georgia, "Times New Roman", serif;
+      font-size: 1rem;
+      line-height: 1.75;
+    }
+
+    button {
+      font: inherit;
+      font-size: 0.92rem;
+      border-radius: 9px;
+      border: 1px solid transparent;
+      padding: 0.55rem 1rem;
+      cursor: pointer;
+      transition: background 0.15s ease, opacity 0.15s ease;
+    }
+
+    button.primary {
+      background: var(--accent);
+      color: #fff;
+    }
+
+    button.primary:hover {
+      opacity: 0.92;
+    }
+
+    button.ghost {
+      background: transparent;
+      border-color: var(--border);
+      color: var(--ink);
+    }
+
+    button.ghost:hover {
+      background: var(--surface-alt);
+    }
+
+    .badge {
+      display: inline-block;
+      font-size: 0.76rem;
+      padding: 0.15rem 0.55rem;
+      border-radius: 999px;
+      background: var(--accent-soft);
+      color: var(--accent);
+      font-weight: 500;
+    }
+
+    .badge.status {
+      background: var(--surface-alt);
+      color: var(--muted);
+    }
+
+    .badge.review {
+      background: var(--warn-bg);
+      color: var(--warn-ink);
+    }
+
+    .item-card {
+      background: #fffefa;
+      border: 1px solid var(--border);
+      border-radius: 11px;
+      padding: 1rem 1.15rem;
+      margin-top: 0.85rem;
+    }
+
+    .item-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 0.5rem;
+      flex-wrap: wrap;
+    }
+
+    .item-title {
+      font-weight: 600;
+      font-size: 1.02rem;
+    }
+
+    .item-summary {
+      margin: 0.4rem 0 0.5rem;
+      color: var(--ink);
+    }
+
+    .quote {
+      margin: 0.45rem 0 0;
+      padding-left: 0.75rem;
+      border-left: 2px solid var(--border);
+      color: var(--muted);
+      font-style: italic;
+      font-family: Georgia, "Times New Roman", serif;
+      font-size: 0.92rem;
+    }
+
+    .meta {
+      margin-top: 0.55rem;
+      font-size: 0.82rem;
+      color: var(--muted);
+    }
+
+    .answer-box {
+      margin-top: 0.9rem;
+      background: #fffefa;
+      border: 1px solid var(--border);
+      border-radius: 11px;
+      padding: 1.1rem 1.25rem;
+      white-space: pre-wrap;
+      font-family: Georgia, "Times New Roman", serif;
+      font-size: 0.98rem;
+      line-height: 1.75;
+    }
+
+    details {
+      margin-top: 0.75rem;
+      font-size: 0.82rem;
+      color: var(--muted);
+    }
+
+    details pre {
+      margin-top: 0.4rem;
+      padding: 0.75rem;
+      background: var(--surface-alt);
+      border-radius: 8px;
+      overflow-x: auto;
+      color: var(--ink);
+    }
+
+    .error-text {
+      color: #9e3b2b;
+      font-size: 0.9rem;
+      margin-top: 0.5rem;
+    }
+
+    .hidden {
+      display: none;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>IntelliDiary</h1>
+      <p>Write freely, save what stayed with you, and recall moments gently.</p>
+    </header>
+
+    <section id="auth-section" class="panel">
+      <h2>Welcome back</h2>
+      <div class="row">
+        <input id="email" type="email" placeholder="you@example.com" />
+        <input id="password" type="password" placeholder="password (6+ chars)" />
+        <button class="primary" onclick="authAction('login')">Sign in</button>
+        <button class="ghost" onclick="authAction('signup')">Create account</button>
+      </div>
+      <p id="auth-status" class="error-text"></p>
+    </section>
+
+    <div id="app-section" class="hidden">
+      <div class="topbar">
+        <span id="user-badge"></span>
+        <button class="ghost" onclick="logout()">Sign out</button>
+      </div>
+
+      <section class="panel">
+        <h2>Today's Note</h2>
+        <div class="row">
+          <input id="entry-id" type="text" placeholder="Note ID (optional, e.g. 2026-11-28-evening)" />
+          <input id="entry-date" type="date" />
+        </div>
+        <textarea id="entry-text" placeholder="What felt worth holding onto today—a place, a meal, a song, a book, or a quiet moment?"></textarea>
+        <div class="row">
+          <button class="primary" onclick="extractEntry()">Save &amp; extract</button>
+          <span id="extract-status" class="meta" style="margin:0;"></span>
+        </div>
+        <div id="extract-cards"></div>
+        <details id="raw-json-details" class="hidden">
+          <summary>Inspect raw response</summary>
+          <pre id="extract-raw"></pre>
+        </details>
+      </section>
+
+      <section class="panel">
+        <h2>Things You Liked</h2>
+        <div class="row">
+          <select id="filter-category" onchange="loadItems()">
+            <option value="">Everything</option>
+            <option value="place">Places</option>
+            <option value="food">Food</option>
+            <option value="movie">Movies</option>
+            <option value="song">Songs</option>
+            <option value="book">Books</option>
+            <option value="other">Other</option>
+          </select>
+          <button class="ghost" onclick="loadItems()">Refresh</button>
+        </div>
+        <div id="items-list"></div>
+      </section>
+
+      <section class="panel">
+        <h2>Ask Your Diary</h2>
+        <div class="row">
+          <input id="question" type="text" placeholder="e.g., Which places did I like for coffee?" style="flex: 1; min-width: 220px;" />
+          <button class="primary" onclick="askRecall()">Recall</button>
+        </div>
+        <div id="recall-output" class="answer-box hidden"></div>
+      </section>
+    </div>
+  </div>
+
+  <script>
+    let token = localStorage.getItem("id_token") || "";
+    let email = localStorage.getItem("id_email") || "";
+
+    function escapeHtml(str) {
+      return String(str ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function clearNoteForm() {
+      document.getElementById("entry-id").value = "";
+      document.getElementById("entry-text").value = "";
+      document.getElementById("entry-date").value = new Date().toISOString().slice(0, 10);
+      document.getElementById("extract-status").textContent = "";
+      document.getElementById("extract-cards").innerHTML = "";
+      document.getElementById("raw-json-details").classList.add("hidden");
+      document.getElementById("extract-raw").textContent = "";
+      document.getElementById("recall-output").classList.add("hidden");
+      document.getElementById("recall-output").textContent = "";
+      document.getElementById("question").value = "";
+    }
+
+    function syncAuthUI() {
+      const authed = Boolean(token);
+      document.getElementById("auth-section").classList.toggle("hidden", authed);
+      document.getElementById("app-section").classList.toggle("hidden", !authed);
+      document.getElementById("user-badge").textContent = authed ? `Signed in as ${email}` : "";
+      if (authed) {
+        if (!document.getElementById("entry-date").value) {
+          document.getElementById("entry-date").value = new Date().toISOString().slice(0, 10);
+        }
+        loadItems();
+      }
+    }
+
+    async function api(path, opts = {}) {
+      const headers = { "Content-Type": "application/json", ...(opts.headers || {}) };
+      if (token) headers["Authorization"] = `Bearer ${token}`;
+      const res = await fetch(path, { ...opts, headers });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || JSON.stringify(data));
+      return data;
+    }
+
+    async function authAction(mode) {
+      const em = document.getElementById("email").value.trim();
+      const pw = document.getElementById("password").value;
+      const statusEl = document.getElementById("auth-status");
+      statusEl.textContent = "";
+      try {
+        const data = await api(`/api/auth/${mode}`, {
+          method: "POST",
+          body: JSON.stringify({ email: em, password: pw })
+        });
+        token = data.token;
+        email = data.email;
+        localStorage.setItem("id_token", token);
+        localStorage.setItem("id_email", email);
+        clearNoteForm();
+        syncAuthUI();
+      } catch (e) {
+        statusEl.textContent = e.message;
+      }
+    }
+
+    function logout() {
+      token = "";
+      email = "";
+      localStorage.removeItem("id_token");
+      localStorage.removeItem("id_email");
+      clearNoteForm();
+      document.getElementById("items-list").innerHTML = "";
+      syncAuthUI();
+    }
+
+    function renderExtractionCards(data) {
+      const container = document.getElementById("extract-cards");
+      const rawDetails = document.getElementById("raw-json-details");
+      const rawPre = document.getElementById("extract-raw");
+
+      rawDetails.classList.remove("hidden");
+      rawPre.textContent = JSON.stringify(data, null, 2);
+
+      const extracted = data.extracted || {};
+      const persistence = data.persistence || {};
+      const items = extracted.items || [];
+
+      if (!items.length) {
+        container.innerHTML = `<div class="item-card"><span class="meta">No liked items stood out in this note.</span></div>`;
+        return;
+      }
+
+      container.innerHTML = items.map(it => {
+        const status = persistence[it.canonical_name] || "saved";
+        const tags = (it.sub_tags || []).map(t => `#${escapeHtml(t)}`).join("  ");
+        return `
+          <div class="item-card">
+            <div class="item-head">
+              <div>
+                <span class="item-title">${escapeHtml(it.name)}</span>
+                <span class="badge">${escapeHtml(it.category)}</span>
+                ${it.needs_review ? `<span class="badge review">needs review</span>` : ""}
+              </div>
+              <span class="badge status">${escapeHtml(status)}</span>
+            </div>
+            <p class="item-summary">${escapeHtml(it.liked_summary)}</p>
+            ${it.quote ? `<blockquote class="quote">“${escapeHtml(it.quote)}”</blockquote>` : ""}
+            <div class="meta">
+              ${it.visit_date ? `Date: ${escapeHtml(it.visit_date)}` : ""}
+              ${tags ? ` · ${tags}` : ""}
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    async function extractEntry() {
+      const customId = document.getElementById("entry-id").value.trim();
+      const entry_id = customId || `note-${Date.now()}`;
+      const entry_date = document.getElementById("entry-date").value || null;
+      const text = document.getElementById("entry-text").value.trim();
+      if (!text) return;
+
+      const statusEl = document.getElementById("extract-status");
+      statusEl.textContent = "Reading note...";
+      try {
+        const data = await api("/api/entries/extract", {
+          method: "POST",
+          body: JSON.stringify({ entry_id, entry_date, text })
+        });
+        statusEl.textContent = "Saved";
+        renderExtractionCards(data);
+        loadItems();
+      } catch (e) {
+        statusEl.textContent = "";
+        document.getElementById("extract-cards").innerHTML =
+          `<p class="error-text">${escapeHtml(e.message)}</p>`;
+      }
+    }
+
+    async function loadItems() {
+      const cat = document.getElementById("filter-category").value;
+      const qs = cat ? `?category=${encodeURIComponent(cat)}` : "";
+      const items = await api(`/api/items${qs}`);
+      const container = document.getElementById("items-list");
+
+      if (!items.length) {
+        container.innerHTML = `<p class="meta">Nothing saved here yet.</p>`;
+        return;
+      }
+
+      container.innerHTML = items.map(it => {
+        const mentions = it.mentions || [];
+        const dates = [...new Set(mentions.map(m => m.visit_date).filter(Boolean))];
+        const latestQuote = mentions.length ? mentions[mentions.length - 1].quote : "";
+        const tags = (it.sub_tags || []).map(t => `#${escapeHtml(t)}`).join("  ");
+        return `
+          <div class="item-card">
+            <div class="item-head">
+              <div>
+                <span class="item-title">${escapeHtml(it.name)}</span>
+                <span class="badge">${escapeHtml(it.category)}</span>
+                ${it.needs_review ? `<span class="badge review">needs review</span>` : ""}
+              </div>
+              <span class="meta" style="margin:0;">${mentions.length} ${mentions.length === 1 ? "mention" : "mentions"}</span>
+            </div>
+            <p class="item-summary">${escapeHtml(it.liked_summary)}</p>
+            ${latestQuote ? `<blockquote class="quote">“${escapeHtml(latestQuote)}”</blockquote>` : ""}
+            <div class="meta">
+              ${dates.length ? `Dates: ${escapeHtml(dates.join(", "))}` : "No date recorded"}
+              ${tags ? ` · ${tags}` : ""}
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    async function askRecall() {
+      const question = document.getElementById("question").value.trim();
+      if (!question) return;
+      const out = document.getElementById("recall-output");
+      out.classList.remove("hidden");
+      out.textContent = "Looking through your notes...";
+      try {
+        const data = await api("/api/recall", {
+          method: "POST",
+          body: JSON.stringify({ question })
+        });
+        out.textContent = data.answer;
+      } catch (e) {
+        out.textContent = `Could not complete recall: ${e.message}`;
+      }
+    }
+
+    syncAuthUI();
+  </script>
+</body>
+</html>

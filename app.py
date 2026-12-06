@@ -1,0 +1,170 @@
+from __future__ import annotations
+
+import base64
+import hashlib
+import hmac
+import json
+import os
+import time
+from pathlib import Path
+from typing import Any
+
+from fastapi import Depends, FastAPI, Header, HTTPException, Query
+from fastapi.responses import FileResponse
+from pydantic import BaseModel, Field
+
+from extractor import DiaryExtractor
+from schema import Category
+from service import extract_entry_for_user, recall_for_user
+from store import DiaryStore
+
+AUTH_SECRET = os.getenv("INTELLIDIARY_AUTH_SECRET", "dev-secret-change-in-prod")
+TOKEN_TTL_SECONDS = 60 * 60 * 24 * 7
+STATIC_INDEX_PATH = Path(__file__).resolve().parent / "static" / "index.html"
+
+app = FastAPI(title="IntelliDiary")
+store = DiaryStore()
+extractor = DiaryExtractor()
+
+
+def _hash_password(password: str, salt: str | None = None) -> str:
+    salt = salt or os.urandom(16).hex()
+    digest = hashlib.pbkdf2_hmac(
+        "sha256", password.encode("utf-8"), salt.encode("utf-8"), 100_000
+    ).hex()
+    return f"{salt}${digest}"
+
+
+def _verify_password(password: str, stored_hash: str) -> bool:
+    try:
+        salt, digest = stored_hash.split("$", 1)
+    except ValueError:
+        return False
+    candidate = hashlib.pbkdf2_hmac(
+        "sha256", password.encode("utf-8"), salt.encode("utf-8"), 100_000
+    ).hex()
+    return hmac.compare_digest(candidate, digest)
+
+
+def _create_token(user_id: int, email: str) -> str:
+    payload = {"uid": user_id, "email": email, "exp": int(time.time()) + TOKEN_TTL_SECONDS}
+    encoded = base64.urlsafe_b64encode(json.dumps(payload).encode("utf-8")).decode("utf-8")
+    sig = hmac.new(
+        AUTH_SECRET.encode("utf-8"), encoded.encode("utf-8"), hashlib.sha256
+    ).hexdigest()
+    return f"{encoded}.{sig}"
+
+
+def _decode_token(token: str) -> dict[str, Any]:
+    try:
+        encoded, sig = token.split(".", 1)
+    except ValueError as exc:
+        raise HTTPException(status_code=401, detail="Invalid token format") from exc
+    expected_sig = hmac.new(
+        AUTH_SECRET.encode("utf-8"), encoded.encode("utf-8"), hashlib.sha256
+    ).hexdigest()
+    if not hmac.compare_digest(sig, expected_sig):
+        raise HTTPException(status_code=401, detail="Invalid token signature")
+    payload = json.loads(base64.urlsafe_b64decode(encoded.encode("utf-8")).decode("utf-8"))
+    if payload.get("exp", 0) < int(time.time()):
+        raise HTTPException(status_code=401, detail="Token expired")
+    return payload
+
+
+def get_current_user(authorization: str | None = Header(default=None)) -> dict[str, Any]:
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Missing Bearer token")
+    token = authorization.removeprefix("Bearer ").strip()
+    return _decode_token(token)
+
+
+class AuthRequest(BaseModel):
+    email: str = Field(..., min_length=3)
+    password: str = Field(..., min_length=6)
+
+
+class ExtractEntryRequest(BaseModel):
+    entry_id: str = Field(..., min_length=1)
+    text: str = Field(..., min_length=1)
+    entry_date: str | None = None
+
+
+class RecallRequest(BaseModel):
+    question: str = Field(..., min_length=1)
+    category: Category | None = None
+    start_date: str | None = None
+    end_date: str | None = None
+
+
+@app.post("/api/auth/signup")
+def signup(req: AuthRequest) -> dict[str, Any]:
+    email = req.email.strip().lower()
+    pw_hash = _hash_password(req.password)
+    with store._connect() as conn:
+        existing = conn.execute("SELECT id FROM users WHERE email = ?", (email,)).fetchone()
+        if existing:
+            raise HTTPException(status_code=409, detail="Email already registered")
+        cur = conn.execute(
+            "INSERT INTO users (email, password_hash) VALUES (?, ?)",
+            (email, pw_hash),
+        )
+        user_id = int(cur.lastrowid)
+    return {"token": _create_token(user_id, email), "user_id": user_id, "email": email}
+
+
+@app.post("/api/auth/login")
+def login(req: AuthRequest) -> dict[str, Any]:
+    email = req.email.strip().lower()
+    with store._connect() as conn:
+        row = conn.execute(
+            "SELECT id, email, password_hash FROM users WHERE email = ?", (email,)
+        ).fetchone()
+    if not row or not _verify_password(req.password, row["password_hash"]):
+        raise HTTPException(status_code=401, detail="Invalid email or password")
+    return {
+        "token": _create_token(row["id"], row["email"]),
+        "user_id": row["id"],
+        "email": row["email"],
+    }
+
+
+@app.post("/api/entries/extract")
+def extract_and_save(
+    req: ExtractEntryRequest, user: dict[str, Any] = Depends(get_current_user)
+) -> dict[str, Any]:
+    return extract_entry_for_user(
+        store=store,
+        extractor=extractor,
+        user_id=int(user["uid"]),
+        entry_id=req.entry_id,
+        text=req.text,
+        entry_date=req.entry_date,
+    )
+
+
+@app.get("/api/items")
+def get_items(
+    category: Category | None = Query(default=None),
+    user: dict[str, Any] = Depends(get_current_user),
+) -> list[dict[str, Any]]:
+    return store.list_items(user_id=int(user["uid"]), category=category)
+
+
+@app.post("/api/recall")
+def ask_recall(
+    req: RecallRequest, user: dict[str, Any] = Depends(get_current_user)
+) -> dict[str, Any]:
+    answer = recall_for_user(
+        store=store,
+        user_id=int(user["uid"]),
+        question=req.question,
+        category=req.category,
+        start_date=req.start_date,
+        end_date=req.end_date,
+    )
+    return {"answer": answer}
+
+
+@app.get("/", response_class=FileResponse)
+def index() -> FileResponse:
+    return FileResponse(STATIC_INDEX_PATH)
