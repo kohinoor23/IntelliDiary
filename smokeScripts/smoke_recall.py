@@ -27,7 +27,7 @@ def _get_field(row: Any, key: str, default: Any = None) -> Any:
 
 
 def build_records_from_store(store: DiaryStore, max_quotes: int = 3) -> list[dict[str, Any]]:
-    raw_items = store.list_items()
+    raw_items = store.list_items(user_id=1)
     records: list[dict[str, Any]] = []
 
     for row in raw_items:
@@ -95,7 +95,7 @@ def main() -> None:
 
     for idx, (entry_id, entry_date, text) in enumerate(samples):
         extracted = extractor.extract(entry_id=entry_id, text=text, entry_date=entry_date)
-        store.save_extraction_result(extracted)
+        store.save_extraction_result(user_id=1, result=extracted)
         if idx < len(samples) - 1:
             time.sleep(4.0)
 

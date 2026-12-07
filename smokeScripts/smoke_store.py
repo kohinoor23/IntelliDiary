@@ -34,10 +34,10 @@ def main() -> None:
         ],
     )
 
-    print("Run 1:", store.save_extraction_result(e1))
-    print("Run 1 repeat (idempotent):", store.save_extraction_result(e1))
-    print("Run 2 (append visit):", store.save_extraction_result(e2))
-    print("Stored items:", store.list_items())
+    print("Run 1:", store.save_extraction_result(user_id=1, result=e1))
+    print("Run 1 repeat (idempotent):", store.save_extraction_result(user_id=1, result=e1))
+    print("Run 2 (append visit):", store.save_extraction_result(user_id=1, result=e2))
+    print("Stored items:", store.list_items(user_id=1))
 
 
 if __name__ == "__main__":

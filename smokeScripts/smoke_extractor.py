@@ -26,10 +26,10 @@ def main() -> None:
 
     for entry_id, entry_date, text in samples:
         extracted = extractor.extract(entry_id=entry_id, text=text, entry_date=entry_date)
-        write_status = store.save_extraction_result(extracted)
+        write_status = store.save_extraction_result(user_id=1, result=extracted)
         print(f"{entry_id} -> {write_status} | items={[i.canonical_name for i in extracted.items]}")
 
-    print("Stored items:", store.list_items())
+    print("Stored items:", store.list_items(user_id=1))
 
 
 if __name__ == "__main__":
