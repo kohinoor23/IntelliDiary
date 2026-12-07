@@ -9,8 +9,10 @@ import time
 from pathlib import Path
 from typing import Any
 
-from fastapi import Depends, FastAPI, Header, HTTPException, Query
+from fastapi import Depends, FastAPI, File, Header, HTTPException, Query, UploadFile
 from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
+from groq import APIError
 from pydantic import BaseModel, Field
 
 from extractor import DiaryExtractor
@@ -20,9 +22,10 @@ from store import DiaryStore
 
 AUTH_SECRET = os.getenv("INTELLIDIARY_AUTH_SECRET", "dev-secret-change-in-prod")
 TOKEN_TTL_SECONDS = 60 * 60 * 24 * 7
-STATIC_INDEX_PATH = Path(__file__).resolve().parent / "static" / "index.html"
+STATIC_DIR = Path(__file__).resolve().parent / "static"
 
 app = FastAPI(title="IntelliDiary")
+app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 store = DiaryStore()
 extractor = DiaryExtractor()
 
@@ -142,6 +145,38 @@ def extract_and_save(
     )
 
 
+@app.post("/api/audio/transcribe")
+def transcribe_audio(
+    audio: UploadFile = File(...),
+    _user: dict[str, Any] = Depends(get_current_user),
+) -> dict[str, str]:
+    max_bytes = 10 * 1024 * 1024
+    clip = audio.file.read(max_bytes + 1)
+
+    if not clip:
+        raise HTTPException(status_code=400, detail="The recording is empty.")
+    if len(clip) > max_bytes:
+        raise HTTPException(status_code=413, detail="The recording exceeds 10 MiB.")
+
+    model = os.getenv("GROQ_TRANSCRIPTION_MODEL")
+    if not model:
+        raise HTTPException(status_code=503, detail="GROQ_TRANSCRIPTION_MODEL is not configured.")
+
+    try:
+        result = extractor.client.audio.transcriptions.create(
+            file=(audio.filename or "recording.webm", clip),
+            model=model,
+            response_format="json",
+        )
+    except APIError as exc:
+        raise HTTPException(status_code=502, detail="Could not transcribe the recording.") from exc
+
+    text = result.text.strip()
+    if not text:
+        raise HTTPException(status_code=422, detail="No speech was transcribed.")
+    return {"text": text}
+
+
 @app.get("/api/items")
 def get_items(
     category: Category | None = Query(default=None),
@@ -167,4 +202,4 @@ def ask_recall(
 
 @app.get("/", response_class=FileResponse)
 def index() -> FileResponse:
-    return FileResponse(STATIC_INDEX_PATH)
+    return FileResponse(STATIC_DIR / "index.html")
