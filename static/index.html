@@ -4,18 +4,44 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>IntelliDiary — Quiet Notes & Recall</title>
+  <script>
+    const systemTheme = window.matchMedia("(prefers-color-scheme: dark)");
+    let themePreference = localStorage.getItem("intellidiary-theme");
+    document.documentElement.dataset.theme = themePreference || (systemTheme.matches ? "dark" : "light");
+  </script>
   <style>
     :root {
+      color-scheme: light;
       --bg: #f7f4ee;
       --surface: #fcfaf6;
       --surface-alt: #f1ece2;
+      --field: #fffefa;
       --ink: #2c2a27;
       --muted: #6c675f;
       --border: #e3ddd0;
       --accent: #3f6254;
       --accent-soft: #e6efe9;
+      --accent-ink: #3f6254;
       --warn-bg: #fbf2e4;
       --warn-ink: #8a5319;
+      --error: #9e3b2b;
+    }
+
+    :root[data-theme="dark"] {
+      color-scheme: dark;
+      --bg: #221d14;
+      --surface: #2b2418;
+      --surface-alt: #372e20;
+      --field: #211c14;
+      --ink: #f0e9de;
+      --muted: #c0b5a5;
+      --border: #574a34;
+      --accent: #42695a;
+      --accent-soft: #283f35;
+      --accent-ink: #c0ddcd;
+      --warn-bg: #44321e;
+      --warn-ink: #f5c98f;
+      --error: #f5a79a;
     }
 
     * { box-sizing: border-box; }
@@ -38,6 +64,13 @@
       margin-bottom: 2rem;
       padding-bottom: 1rem;
       border-bottom: 1px solid var(--border);
+    }
+
+    .header-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 0.75rem;
     }
 
     header h1 {
@@ -90,7 +123,7 @@
     input, textarea, select {
       font: inherit;
       color: var(--ink);
-      background: #fffefa;
+      background: var(--field);
       border: 1px solid var(--border);
       border-radius: 9px;
       padding: 0.55rem 0.75rem;
@@ -141,13 +174,60 @@
       background: var(--surface-alt);
     }
 
+    button.theme-switch {
+      flex: none;
+      display: grid;
+      grid-template-columns: repeat(2, 2.125rem);
+      place-items: center;
+      position: relative;
+      min-height: 2.75rem;
+      padding: 0.25rem;
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      background: var(--surface-alt);
+      color: var(--muted);
+    }
+
+    .theme-switch::before {
+      content: "";
+      position: absolute;
+      inset: 0.25rem auto 0.25rem 0.25rem;
+      width: 2.125rem;
+      border-radius: 999px;
+      background: var(--accent-soft);
+    }
+
+    [data-theme="dark"] .theme-switch::before {
+      transform: translateX(100%);
+    }
+
+    @media (prefers-reduced-motion: no-preference) {
+      .theme-switch::before { transition: transform 0.2s ease; }
+    }
+
+    .theme-switch span {
+      position: relative;
+      font-size: 1.2rem;
+      line-height: 1;
+    }
+
+    [data-theme="light"] .theme-switch span:first-child,
+    [data-theme="dark"] .theme-switch span:last-child {
+      color: var(--accent-ink);
+    }
+
+    .theme-switch:focus-visible {
+      outline: 2px solid var(--accent-ink);
+      outline-offset: 2px;
+    }
+
     .badge {
       display: inline-block;
       font-size: 0.76rem;
       padding: 0.15rem 0.55rem;
       border-radius: 999px;
       background: var(--accent-soft);
-      color: var(--accent);
+      color: var(--accent-ink);
       font-weight: 500;
     }
 
@@ -162,7 +242,7 @@
     }
 
     .item-card {
-      background: #fffefa;
+      background: var(--field);
       border: 1px solid var(--border);
       border-radius: 11px;
       padding: 1rem 1.15rem;
@@ -205,7 +285,7 @@
 
     .answer-box {
       margin-top: 0.9rem;
-      background: #fffefa;
+      background: var(--field);
       border: 1px solid var(--border);
       border-radius: 11px;
       padding: 1.1rem 1.25rem;
@@ -231,7 +311,7 @@
     }
 
     .error-text {
-      color: #9e3b2b;
+      color: var(--error);
       font-size: 0.9rem;
       margin-top: 0.5rem;
     }
@@ -244,7 +324,14 @@
 <body>
   <div class="container">
     <header>
-      <h1>IntelliDiary</h1>
+      <div class="header-row">
+        <h1>IntelliDiary</h1>
+        <button type="button" class="theme-switch" id="theme-switch" role="switch"
+          aria-label="Dark theme" aria-checked="false">
+          <span aria-hidden="true">☀</span>
+          <span aria-hidden="true">☾</span>
+        </button>
+      </div>
       <p>Write freely, save what stayed with you, and recall moments gently.</p>
     </header>
 
@@ -312,6 +399,25 @@
   </div>
 
   <script>
+    const themeSwitch = document.getElementById("theme-switch");
+
+    function applyTheme(theme) {
+      document.documentElement.dataset.theme = theme;
+      themeSwitch.setAttribute("aria-checked", String(theme === "dark"));
+    }
+
+    applyTheme(document.documentElement.dataset.theme);
+
+    themeSwitch.addEventListener("click", () => {
+      themePreference = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+      applyTheme(themePreference);
+      localStorage.setItem("intellidiary-theme", themePreference);
+    });
+
+    systemTheme.addEventListener("change", event => {
+      if (!themePreference) applyTheme(event.matches ? "dark" : "light");
+    });
+
     let token = localStorage.getItem("id_token") || "";
     let email = localStorage.getItem("id_email") || "";
 
