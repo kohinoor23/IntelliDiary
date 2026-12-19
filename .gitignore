@@ -5,3 +5,6 @@ __pycache__/
 *.sqlite*
 traces/
 .env
+*.m4a
+.DS_Store
+AGENTS.md

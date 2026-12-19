@@ -4,38 +4,43 @@ import base64
 import hashlib
 import hmac
 import json
+import logging
 import os
 import time
+from datetime import date
 from pathlib import Path
 from typing import Any
 
-from fastapi import Depends, FastAPI, File, Header, HTTPException, Query, UploadFile
-from fastapi.responses import FileResponse
+from fastapi import Depends, FastAPI, File, HTTPException, Query, Response, UploadFile
+from fastapi.responses import FileResponse, RedirectResponse
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from fastapi.staticfiles import StaticFiles
 from groq import APIError
-from pydantic import BaseModel, Field
+from psycopg import Error as DatabaseError
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from accounts import register_user
 from extractor import DiaryExtractor
-from schema import Category
-from service import extract_entry_for_user, recall_for_user
+from generation_service import GenerationService
+from schema import Category, Entry, EntryType
+from service import (
+    EntryEmbeddingError,
+    create_entry_for_user,
+    edit_entry_for_user,
+    extract_entry_for_user,
+    search_entries_for_user,
+)
 from store import DiaryStore
 
 AUTH_SECRET = os.getenv("INTELLIDIARY_AUTH_SECRET", "dev-secret-change-in-prod")
 TOKEN_TTL_SECONDS = 60 * 60 * 24 * 7
-STATIC_DIR = Path(__file__).resolve().parent / "static"
+FRONTEND_DIR = Path(__file__).resolve().parent / "frontend"
+logger = logging.getLogger(__name__)
 
 app = FastAPI(title="IntelliDiary")
-app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 store = DiaryStore()
 extractor = DiaryExtractor()
-
-
-def _hash_password(password: str, salt: str | None = None) -> str:
-    salt = salt or os.urandom(16).hex()
-    digest = hashlib.pbkdf2_hmac(
-        "sha256", password.encode("utf-8"), salt.encode("utf-8"), 100_000
-    ).hex()
-    return f"{salt}${digest}"
+bearer_auth = HTTPBearer(auto_error=False)
 
 
 def _verify_password(password: str, stored_hash: str) -> bool:
@@ -74,11 +79,12 @@ def _decode_token(token: str) -> dict[str, Any]:
     return payload
 
 
-def get_current_user(authorization: str | None = Header(default=None)) -> dict[str, Any]:
-    if not authorization or not authorization.startswith("Bearer "):
+def get_current_user(
+    credentials: HTTPAuthorizationCredentials | None = Depends(bearer_auth),
+) -> dict[str, Any]:
+    if credentials is None:
         raise HTTPException(status_code=401, detail="Missing Bearer token")
-    token = authorization.removeprefix("Bearer ").strip()
-    return _decode_token(token)
+    return _decode_token(credentials.credentials.strip())
 
 
 class AuthRequest(BaseModel):
@@ -92,26 +98,44 @@ class ExtractEntryRequest(BaseModel):
     entry_date: str | None = None
 
 
-class RecallRequest(BaseModel):
-    question: str = Field(..., min_length=1)
-    category: Category | None = None
-    start_date: str | None = None
-    end_date: str | None = None
+class CreateEntryRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    title: str = Field(min_length=1, pattern=r"\S")
+    content: str = ""
+    entry_type: EntryType = "one_time"
+    entry_date: date | None = None
+
+
+class EditEntryRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    title: str | None = Field(default=None, min_length=1, pattern=r"\S")
+    content: str | None = None
+    entry_type: EntryType | None = None
+    entry_date: date | None = None
+
+    @field_validator("title", "content", "entry_type")
+    @classmethod
+    def reject_null_fields(cls, value: str | None) -> str:
+        if value is None:
+            raise ValueError("Field cannot be null")
+        return value
+
+
+class RagRecallRequest(BaseModel):
+    """A natural-language question about the authenticated user's diary."""
+
+    question: str = Field(min_length=1, pattern=r"\S")
 
 
 @app.post("/api/auth/signup")
 def signup(req: AuthRequest) -> dict[str, Any]:
     email = req.email.strip().lower()
-    pw_hash = _hash_password(req.password)
     with store._connect() as conn:
-        existing = conn.execute("SELECT id FROM users WHERE email = ?", (email,)).fetchone()
-        if existing:
+        user_id = register_user(conn, email, req.password)
+        if user_id is None:
             raise HTTPException(status_code=409, detail="Email already registered")
-        cur = conn.execute(
-            "INSERT INTO users (email, password_hash) VALUES (?, ?)",
-            (email, pw_hash),
-        )
-        user_id = int(cur.lastrowid)
     return {"token": _create_token(user_id, email), "user_id": user_id, "email": email}
 
 
@@ -120,7 +144,7 @@ def login(req: AuthRequest) -> dict[str, Any]:
     email = req.email.strip().lower()
     with store._connect() as conn:
         row = conn.execute(
-            "SELECT id, email, password_hash FROM users WHERE email = ?", (email,)
+            "SELECT id, email, password_hash FROM users WHERE email = %s", (email,)
         ).fetchone()
     if not row or not _verify_password(req.password, row["password_hash"]):
         raise HTTPException(status_code=401, detail="Invalid email or password")
@@ -143,6 +167,79 @@ def extract_and_save(
         text=req.text,
         entry_date=req.entry_date,
     )
+
+
+def _get_entry_or_404(user_id: int, entry_id: str) -> Entry:
+    entry = store.get_entry(user_id, entry_id)
+    if entry is None:
+        raise HTTPException(status_code=404, detail="Entry not found")
+    return entry
+
+
+@app.post("/api/entries", status_code=201)
+def create_entry(req: CreateEntryRequest, user: dict[str, Any] = Depends(get_current_user)) -> Entry:
+    try:
+        return create_entry_for_user(store, int(user["uid"]), Entry(**req.model_dump()))
+    except (EntryEmbeddingError, DatabaseError) as exc:
+        logger.error("Entry creation failed (%s)", type(exc).__name__)
+        raise HTTPException(status_code=503, detail="Could not save entry. Please try again.") from None
+
+
+@app.get("/api/entries")
+def list_entries(
+    entry_type: EntryType | None = Query(default=None),
+    user: dict[str, Any] = Depends(get_current_user),
+) -> list[Entry]:
+    return store.list_entries(int(user["uid"]), entry_type=entry_type)
+
+
+class EntrySearchResult(BaseModel):
+    entry: Entry
+    similarity: float
+
+
+@app.get("/api/entries/search")
+def search_entries(
+    q: str = Query(min_length=1),
+    top_k: int = Query(default=5, ge=1, le=50),
+    user: dict[str, Any] = Depends(get_current_user),
+) -> list[EntrySearchResult]:
+    query = q.strip()
+    if not query:
+        raise HTTPException(status_code=422, detail="Search query cannot be blank.")
+
+    try:
+        matches = search_entries_for_user(store, int(user["uid"]), query, top_k)
+    except (EntryEmbeddingError, DatabaseError) as exc:
+        logger.error("Entry search failed (%s)", type(exc).__name__)
+        raise HTTPException(status_code=503, detail="Could not search entries. Please try again.") from None
+    return [EntrySearchResult(entry=entry, similarity=score) for entry, score in matches]
+
+
+@app.get("/api/entries/{entry_id}")
+def get_entry(entry_id: str, user: dict[str, Any] = Depends(get_current_user)) -> Entry:
+    return _get_entry_or_404(int(user["uid"]), entry_id)
+
+
+@app.patch("/api/entries/{entry_id}")
+def edit_entry(
+    entry_id: str, req: EditEntryRequest, user: dict[str, Any] = Depends(get_current_user)
+) -> Entry:
+    try:
+        entry = edit_entry_for_user(store, int(user["uid"]), entry_id, **req.model_dump(exclude_unset=True))
+    except (EntryEmbeddingError, DatabaseError) as exc:
+        logger.error("Entry edit failed (%s)", type(exc).__name__)
+        raise HTTPException(status_code=503, detail="Could not save entry. Please try again.") from None
+    if entry is None:
+        raise HTTPException(status_code=404, detail="Entry not found")
+    return entry
+
+
+@app.delete("/api/entries/{entry_id}", status_code=204)
+def delete_entry(entry_id: str, user: dict[str, Any] = Depends(get_current_user)) -> Response:
+    if not store.delete_entry(int(user["uid"]), entry_id):
+        raise HTTPException(status_code=404, detail="Entry not found")
+    return Response(status_code=204)
 
 
 @app.post("/api/audio/transcribe")
@@ -185,21 +282,34 @@ def get_items(
     return store.list_items(user_id=int(user["uid"]), category=category)
 
 
-@app.post("/api/recall")
-def ask_recall(
-    req: RecallRequest, user: dict[str, Any] = Depends(get_current_user)
-) -> dict[str, Any]:
-    answer = recall_for_user(
-        store=store,
-        user_id=int(user["uid"]),
-        question=req.question,
-        category=req.category,
-        start_date=req.start_date,
-        end_date=req.end_date,
-    )
+@app.post("/api/recall/rag")
+def ask_rag_recall(
+    req: RagRecallRequest, user: dict[str, Any] = Depends(get_current_user)
+) -> dict[str, str]:
+    """Answer a question using the authenticated user's relevant diary entries."""
+    question = req.question.strip()
+    try:
+        matches = search_entries_for_user(store, int(user["uid"]), question)
+    except (EntryEmbeddingError, DatabaseError) as exc:
+        logger.error("RAG entry search failed (%s)", type(exc).__name__)
+        raise HTTPException(status_code=503, detail="Could not search entries. Please try again.") from None
+
+    try:
+        answer = GenerationService().generate(question, matches)
+    except APIError as exc:
+        logger.error("RAG answer generation failed (%s)", type(exc).__name__)
+        raise HTTPException(status_code=502, detail="Could not generate an answer. Please try again.") from None
     return {"answer": answer}
 
 
 @app.get("/", response_class=FileResponse)
-def index() -> FileResponse:
-    return FileResponse(STATIC_DIR / "index.html")
+@app.get("/frontend/html/authentication.html", response_class=FileResponse, include_in_schema=False)
+def authentication_page() -> FileResponse:
+    return FileResponse(
+        FRONTEND_DIR / "html" / "authentication.html",
+        media_type="text/html",
+        headers={"Cache-Control": "no-store"},
+    )
+
+
+app.mount("/frontend", StaticFiles(directory=FRONTEND_DIR), name="frontend")
