@@ -181,6 +181,7 @@ import {
         form.reset();
         localStorage.removeItem("id_token");
         localStorage.removeItem("id_email");
+        localStorage.removeItem("id_name");
         window.location.replace(`${pageRoot}authentication.html`);
       }, () => { submit.disabled = busy || !resetToken; });
     });

@@ -27,7 +27,12 @@ from psycopg.rows import DictRow
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from starlette.middleware.sessions import SessionMiddleware
 
-from backend.accounts import get_or_create_google_user, register_user
+from backend.accounts import (
+    get_or_create_google_user,
+    google_display_name,
+    normalize_display_name,
+    register_user,
+)
 from backend.ai.extractor import DiaryExtractor
 from backend.email_service import send_password_reset_email, send_verification_email
 from backend.otp_service import generate_otp, hash_otp
@@ -169,6 +174,21 @@ class AuthRequest(BaseModel):
     password: str = Field(..., min_length=6)
 
 
+class SignupRequest(AuthRequest):
+    """Email, password, and the name used in greetings."""
+
+    display_name: str = Field(..., min_length=1, max_length=80)
+
+    @field_validator("display_name")
+    @classmethod
+    def validate_display_name(cls, value: str) -> str:
+        """Keep a non-empty name for the signed-in greeting."""
+        name = normalize_display_name(value)
+        if name is None:
+            raise ValueError("Enter the name we should call you")
+        return name
+
+
 class VerifyEmailRequest(AuthRequest):
     """Credentials and the six-digit code sent to the account email."""
 
@@ -245,14 +265,41 @@ def _registration_allowed(email: str) -> bool:
     return not INVITE_ONLY or email in INVITED_EMAILS
 
 
+def _account_session(row: DictRow) -> dict[str, Any]:
+    """Build the signed-in payload returned after authentication."""
+    payload = {
+        "token": _create_token(row["id"], row["email"], row["session_version"]),
+        "user_id": row["id"],
+        "email": row["email"],
+    }
+    if row.get("display_name"):
+        payload["display_name"] = row["display_name"]
+    return payload
+
+
+def _user_profile(user_id: int) -> dict[str, Any]:
+    """Load the signed-in account's email and display name."""
+    with store._connect() as conn:
+        row = conn.execute(
+            "SELECT email, display_name FROM users WHERE id = %s",
+            (user_id,),
+        ).fetchone()
+    if row is None:
+        raise HTTPException(status_code=401, detail="Sign in again to continue")
+    profile = {"email": row["email"]}
+    if row["display_name"]:
+        profile["display_name"] = row["display_name"]
+    return profile
+
+
 @app.post("/api/auth/signup", tags=["Authentication"])
-def signup(req: AuthRequest) -> dict[str, Any]:
+def signup(req: SignupRequest) -> dict[str, Any]:
     """Register a password account and send its first verification code."""
     email = req.email.strip().lower()
     if not _registration_allowed(email):
         raise HTTPException(status_code=403, detail=INVITE_ONLY_MESSAGE)
     with store._connect() as conn:
-        user_id = register_user(conn, email, req.password)
+        user_id = register_user(conn, email, req.password, req.display_name)
         if user_id is None:
             raise HTTPException(status_code=409, detail="Email already registered")
         _send_email_otp(conn, user_id, email)
@@ -265,7 +312,7 @@ def _password_account(req: AuthRequest) -> DictRow:
     with store._connect() as conn:
         row = conn.execute(
             """
-            SELECT id, email, password_hash, email_verified, session_version
+            SELECT id, email, password_hash, email_verified, session_version, display_name
             FROM users WHERE email = %s
             """,
             (email,),
@@ -309,11 +356,7 @@ def verify_email(req: VerifyEmailRequest) -> dict[str, Any]:
         raise HTTPException(status_code=400, detail="Incorrect verification code")
     if result == "unavailable":
         raise HTTPException(status_code=409, detail="Email verification is unavailable for this account")
-    return {
-        "token": _create_token(row["id"], row["email"], row["session_version"]),
-        "user_id": row["id"],
-        "email": row["email"],
-    }
+    return _account_session(row)
 
 
 @app.post("/api/auth/resend-verification", tags=["Authentication"])
@@ -331,11 +374,13 @@ def login(req: AuthRequest) -> dict[str, Any]:
     row = _password_account(req)
     if not row["email_verified"]:
         raise HTTPException(status_code=403, detail="Email verification required")
-    return {
-        "token": _create_token(row["id"], row["email"], row["session_version"]),
-        "user_id": row["id"],
-        "email": row["email"],
-    }
+    return _account_session(row)
+
+
+@app.get("/api/auth/me", tags=["Authentication"])
+def current_account(user: dict[str, Any] = Depends(get_current_user)) -> dict[str, Any]:
+    """Return the signed-in account's email and display name."""
+    return _user_profile(int(user["uid"]))
 
 
 def _password_reset_user_id(conn: Connection[DictRow], email: str) -> int | None:
@@ -433,10 +478,14 @@ async def google_login(request: Request) -> RedirectResponse:
     return response
 
 
-def _resolve_google_user(subject: str, email: str, allow_create: bool) -> tuple[int, str, int] | None:
+def _resolve_google_user(
+    subject: str, email: str, allow_create: bool, display_name: str | None
+) -> tuple[int, str, int] | None:
     """Resolve the Google account and bind the handoff to its session version."""
     with store._connect() as conn:
-        account = get_or_create_google_user(conn, subject, email, allow_create=allow_create)
+        account = get_or_create_google_user(
+            conn, subject, email, allow_create=allow_create, display_name=display_name
+        )
         if account is None:
             return None
         user_id, account_email = account
@@ -487,7 +536,10 @@ async def google_callback(request: Request) -> RedirectResponse:
 
     email = email.strip().lower()
     allow_create = _registration_allowed(email)
-    account = await run_in_threadpool(_resolve_google_user, subject, email, allow_create)
+    display_name = google_display_name(userinfo)
+    account = await run_in_threadpool(
+        _resolve_google_user, subject, email, allow_create, display_name
+    )
     if account is None:
         return _google_auth_redirect("email_in_use" if allow_create else "invite_only")
 
@@ -525,7 +577,15 @@ def complete_google_login(request: Request, response: Response) -> dict[str, Any
         samesite="strict",
     )
     response.headers["Cache-Control"] = "no-store"
-    return {"token": _create_token(user_id, email, session_version), "user_id": user_id, "email": email}
+    profile = _user_profile(user_id)
+    payload = {
+        "token": _create_token(user_id, email, session_version),
+        "user_id": user_id,
+        "email": email,
+    }
+    if profile.get("display_name"):
+        payload["display_name"] = profile["display_name"]
+    return payload
 
 
 @app.post("/api/entries/extract", tags=["Entries"])

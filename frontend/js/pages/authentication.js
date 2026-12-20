@@ -13,20 +13,57 @@ import { setupPasswordToggles } from "../shared/auth-controls.js";
 
   const emailInput = document.getElementById("email");
   const passwordInput = document.getElementById("password");
+  const nameInput = document.getElementById("display-name");
+  const nameField = document.getElementById("signup-name-field");
+  const heading = document.getElementById("auth-heading");
+  const subtitle = document.getElementById("auth-subtitle");
+  const forgotPasswordLink = document.getElementById("forgot-password-link");
   const status = document.getElementById("auth-status");
   const signInButton = document.getElementById("sign-in");
   const signupButton = document.getElementById("create-account");
-  setupPasswordToggles(document.getElementById("auth-form"));
+  const authForm = document.getElementById("auth-form");
+  let signupMode = false;
+  setupPasswordToggles(authForm);
 
-  function finishSignIn(data) {
+  function saveSession(data) {
     localStorage.setItem("id_email", data.email);
     localStorage.setItem("id_token", data.token);
+    if (data.display_name) localStorage.setItem("id_name", data.display_name);
+    else localStorage.removeItem("id_name");
+  }
+
+  function finishSignIn(data) {
+    saveSession(data);
     window.location.replace(dashboardUrl);
+  }
+
+  function setSignupMode(enabled) {
+    signupMode = enabled;
+    nameField.hidden = !enabled;
+    heading.textContent = enabled ? "Create your account" : "Welcome back";
+    subtitle.textContent = enabled
+      ? "Tell us what to call you, then start writing."
+      : "Sign in to keep writing and retrieving diamonds.";
+    signInButton.textContent = enabled ? "Create account" : "Sign in";
+    signupButton.textContent = enabled ? "Sign in instead" : "Create account";
+    forgotPasswordLink.hidden = enabled;
+    status.textContent = "";
+    if (enabled) nameInput.focus();
+    else emailInput.focus();
   }
 
   async function authenticate(action) {
     if (signInButton.disabled) return;
     const credentials = { email: emailInput.value.trim(), password: passwordInput.value };
+    if (action === "signup") {
+      const displayName = nameInput.value.trim();
+      if (!displayName) {
+        status.textContent = "Enter the name we should call you.";
+        nameInput.focus();
+        return;
+      }
+      credentials.display_name = displayName;
+    }
     signInButton.disabled = signupButton.disabled = true;
     status.textContent = action === "signup" ? "Creating account…" : "Signing in…";
 
@@ -45,7 +82,12 @@ import { setupPasswordToggles } from "../shared/auth-controls.js";
         await showEmailVerification(credentials, needsVerification, finishSignIn);
         return;
       }
-      if (!response.ok) throw new Error(data.detail || JSON.stringify(data));
+      if (!response.ok) {
+        const detail = Array.isArray(data.detail)
+          ? data.detail.map(error => error.msg).join(" ")
+          : data.detail;
+        throw new Error(detail || JSON.stringify(data));
+      }
 
       finishSignIn(data);
     } catch (error) {
@@ -71,11 +113,17 @@ import { setupPasswordToggles } from "../shared/auth-controls.js";
   document.getElementById("google-sign-in").addEventListener("click", () => {
     window.location.assign("/api/auth/google/login");
   });
-  document.getElementById("auth-form").addEventListener("submit", (event) => {
+  authForm.addEventListener("submit", (event) => {
     event.preventDefault();
-    authenticate("login");
+    authenticate(signupMode ? "signup" : "login");
   });
-  signupButton.addEventListener("click", () => authenticate("signup"));
+  signupButton.addEventListener("click", () => {
+    if (signupMode) {
+      setSignupMode(false);
+      return;
+    }
+    setSignupMode(true);
+  });
 
   if (googleResult) {
     url.searchParams.delete("google");

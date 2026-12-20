@@ -5,8 +5,8 @@ const layout = collapseButton.closest(".app-layout");
 const label = collapseButton.querySelector("span");
 const storageKey = "intellidiary-sidebar-collapsed";
 
-for (const item of layout.querySelectorAll(".sidebar-nav a, .sidebar-new-entry summary, .sidebar-footer a")) {
-  item.title = item.textContent.trim();
+for (const item of layout.querySelectorAll(".brand, .sidebar-nav a, .sidebar-new-entry summary, .sidebar-footer a")) {
+  item.title = item.getAttribute("aria-label") || item.textContent.trim();
 }
 
 function setCollapsed(collapsed) {

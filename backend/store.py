@@ -62,10 +62,16 @@ class DiaryStore:
                     created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
                     email_verified BOOLEAN NOT NULL DEFAULT FALSE,
                     session_version BIGINT NOT NULL DEFAULT 0,
+                    display_name TEXT,
                     CONSTRAINT idx_users_google_subject UNIQUE (google_subject)
                 );
 
                 ALTER TABLE users ADD COLUMN IF NOT EXISTS session_version BIGINT NOT NULL DEFAULT 0;
+                ALTER TABLE users ADD COLUMN IF NOT EXISTS display_name TEXT;
+                ALTER TABLE users ADD COLUMN IF NOT EXISTS google_subject TEXT;
+                ALTER TABLE users ADD COLUMN IF NOT EXISTS email_verified BOOLEAN NOT NULL DEFAULT TRUE;
+                ALTER TABLE users ALTER COLUMN email_verified SET DEFAULT FALSE;
+                CREATE UNIQUE INDEX IF NOT EXISTS idx_users_google_subject ON users (google_subject);
 
                 CREATE TABLE IF NOT EXISTS email_verifications (
                     user_id BIGINT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,

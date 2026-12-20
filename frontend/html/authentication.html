@@ -5,9 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>IntelliDiary — Quiet Notes & Recall</title>
   <script src="/frontend/js/shared/theme.js?v=auth-logo"></script>
-  <script type="module" src="/frontend/js/pages/authentication.js"></script>
+  <script type="module" src="/frontend/js/pages/authentication.js?v=display-name"></script>
   <link rel="icon" type="image/svg+xml" href="/frontend/icons/intellidiary-favicon.svg" />
-  <link rel="stylesheet" href="/frontend/css/common.css?v=auth-logo" />
+  <link rel="stylesheet" href="/frontend/css/common.css?v=display-name" />
   <link rel="stylesheet" href="/frontend/css/verify-email.css" />
 </head>
 <body class="authentication-page">
@@ -33,8 +33,8 @@
             class="auth-logo" />
         <span>IntelliDiary</span>
       </div>
-      <h2>Welcome back</h2>
-      <p class="auth-subtitle">Sign in to keep writing and retrieving diamonds.</p>
+      <h2 id="auth-heading">Welcome back</h2>
+      <p class="auth-subtitle" id="auth-subtitle">Sign in to keep writing and retrieving diamonds.</p>
       <div class="social-login">
         <button type="button" class="social-button" id="google-sign-in">
           <img src="/frontend/icons/google.svg" alt="" />
@@ -55,6 +55,11 @@
         <span>or</span>
       </div>
       <form id="auth-form" class="auth-form" novalidate>
+        <div id="signup-name-field" hidden>
+          <label for="display-name">What should we call you?</label>
+          <input id="display-name" type="text" maxlength="80" autocomplete="nickname"
+            placeholder="Your name" />
+        </div>
 
         <label for="email">Email</label>
         <input id="email" type="email" placeholder="you@example.com" />
@@ -67,7 +72,7 @@
             <img id="password-eye" src="/frontend/icons/eye-off.svg" alt="">
           </button>
         </div>
-        <a class="auth-link forgot-password-link" href="/frontend/html/forgot-password.html">Forgot password?</a>
+        <a class="auth-link forgot-password-link" id="forgot-password-link" href="/frontend/html/forgot-password.html">Forgot password?</a>
 
         <button type="submit" class="primary" id="sign-in">Sign in</button>
         <button type="button" class="ghost" id="create-account">Create account</button>

@@ -12,7 +12,10 @@ SEARCH_PATH = "/api/entries/search"
 
 
 def signup(client: TestClient, email: str) -> dict[str, str]:
-    response = client.post("/api/auth/signup", json={"email": email, "password": str(uuid4())})
+    response = client.post(
+        "/api/auth/signup",
+        json={"email": email, "password": str(uuid4()), "display_name": "Smoke"},
+    )
     assert response.status_code == 200
     return {"Authorization": f"Bearer {response.json()['token']}"}
 

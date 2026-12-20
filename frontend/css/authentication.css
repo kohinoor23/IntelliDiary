@@ -60,6 +60,16 @@ body.authentication-page header {
   gap: 12px;
 }
 
+#signup-name-field {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+#signup-name-field[hidden] {
+  display: none;
+}
+
 .auth-form input,
 .auth-form button {
   width: 100%;

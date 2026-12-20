@@ -1,0 +1,28 @@
+.tutorial-toggle span {
+  font: 700 18px/1 Georgia, "Times New Roman", serif;
+  color: var(--heading-color);
+}
+
+.tutorial-toggle[aria-pressed="true"] {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+
+.tutorial-tooltip {
+  position: fixed;
+  z-index: 1000;
+  max-width: min(260px, calc(100vw - 16px));
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--ink);
+  background: var(--surface);
+  box-shadow: 0 6px 20px rgb(0 0 0 / 13%);
+  font-size: 13px;
+  line-height: 1.4;
+  pointer-events: none;
+}
+
+.tutorial-tooltip[hidden] {
+  display: none;
+}

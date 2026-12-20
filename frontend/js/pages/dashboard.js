@@ -4,17 +4,35 @@ const list = document.getElementById("recent-entry-list");
 const status = document.getElementById("recent-entry-status");
 const greeting = document.getElementById("dashboard-greeting");
 
-function updateGreeting() {
-  const hour = new Date().getHours();
-  const timeOfDay = hour < 12 ? "morning" : hour < 18 ? "afternoon" : "evening";
+function greetingName() {
+  const savedName = (localStorage.getItem("id_name") || "").trim();
+  if (savedName) return savedName;
+
   const email = localStorage.getItem("id_email") || "";
-  const name = email.split(/[@+]/, 1)[0]
+  return email.split(/[@+]/, 1)[0]
     .split(/[._-]+/)
     .filter(Boolean)
     .map(part => part.charAt(0).toLocaleUpperCase() + part.slice(1))
     .join(" ");
+}
 
+function renderGreeting(name) {
+  const hour = new Date().getHours();
+  const timeOfDay = hour < 12 ? "morning" : hour < 18 ? "afternoon" : "evening";
   greeting.textContent = name ? `Good ${timeOfDay}, ${name}` : `Good ${timeOfDay}`;
+}
+
+async function updateGreeting() {
+  renderGreeting(greetingName());
+  try {
+    const profile = await api("/api/auth/me");
+    if (profile.display_name) {
+      localStorage.setItem("id_name", profile.display_name);
+      renderGreeting(profile.display_name);
+    }
+  } catch {
+    // Keep the locally saved greeting if the profile request fails.
+  }
 }
 
 async function loadRecentEntries() {

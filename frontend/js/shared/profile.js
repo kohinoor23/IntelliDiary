@@ -2,9 +2,10 @@ const profileButton = document.querySelector("[data-profile-toggle]");
 
 if (profileButton) {
   const userEmail = localStorage.getItem("id_email") || "";
+  const userName = (localStorage.getItem("id_name") || "").trim();
   const avatar = document.createElement("span");
   avatar.className = "profile-avatar";
-  avatar.textContent = userEmail.charAt(0).toUpperCase() || "U";
+  avatar.textContent = (userName || userEmail).charAt(0).toUpperCase() || "U";
   avatar.setAttribute("aria-hidden", "true");
   profileButton.replaceChildren(avatar);
 
@@ -56,6 +57,7 @@ if (profileButton) {
   signOut.addEventListener("click", () => {
     localStorage.removeItem("id_token");
     localStorage.removeItem("id_email");
+    localStorage.removeItem("id_name");
     window.location.replace("/frontend/html/authentication.html");
   });
 }
