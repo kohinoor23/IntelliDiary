@@ -44,6 +44,9 @@
   </svg>
 
   <div class="app-layout">
+    <dialog id="dashboard-menu" aria-label="Navigation">
+      <button class="menu-close" type="button" aria-label="Close navigation">×</button>
+    </dialog>
     <aside class="sidebar">
       <a class="brand" href="/dashboard" aria-label="IntelliDiary home">
         <img src="/frontend/icons/intellidiary-favicon.svg" alt="">
@@ -75,12 +78,15 @@
       </nav>
       <footer class="sidebar-footer">
         <button type="button" class="sidebar-collapse" title="Collapse sidebar" aria-expanded="true" disabled><img src="/frontend/icons/panel-left.svg" alt=""><span>Collapse</span></button>
-        <a href="#"><img src="/frontend/icons/settings.svg" alt="">Settings</a>
+        <button type="button" class="sidebar-settings" aria-haspopup="dialog" title="Settings"><img src="/frontend/icons/settings.svg" alt="">Settings</button>
       </footer>
     </aside>
 
     <div class="main-layout">
       <header class="topbar">
+        <button class="menu-toggle" type="button" aria-label="Open navigation" aria-controls="dashboard-menu" aria-haspopup="dialog">
+          ☰
+        </button>
         <form class="search" action="/entries" method="get" role="search">
           <img src="/frontend/icons/search.svg" alt="">
           <input type="search" name="q" placeholder="Search your entries..." aria-label="Search entries" required pattern=".*\S.*">
@@ -90,9 +96,6 @@
           <button type="button" class="theme-switch" role="switch" aria-label="Dark theme" aria-checked="false" data-theme-toggle>
             <span aria-hidden="true">☀</span>
             <span aria-hidden="true">☾</span>
-          </button>
-          <button type="button" class="icon-button tutorial-toggle" aria-label="Turn on tutorial mode" aria-pressed="false" data-tutorial-toggle>
-            <span aria-hidden="true">T</span>
           </button>
           <button type="button" class="profile-button" aria-label="User profile" data-profile-toggle>
             <img src="/frontend/icons/circle-user-round.svg" alt="">

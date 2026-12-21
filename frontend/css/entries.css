@@ -62,7 +62,7 @@
 #record-title {
   margin: 0;
   color: var(--entries-green);
-  font-size: clamp(28px, 2.5vw, 40px);
+  font-size: var(--font-page);
   line-height: 1.15;
 }
 
@@ -75,7 +75,7 @@
 
 .entries-heading p,
 #record-dates {
-  font-size: 16px;
+  font-size: var(--font-body);
 }
 
 .entry-filters,
@@ -97,7 +97,7 @@
   margin-bottom: 18px;
   color: var(--entries-green);
   font-family: system-ui, sans-serif;
-  font-size: 13px;
+  font-size: var(--font-meta);
 }
 
 .entries-area-filter select, .entries-area-filter a {
@@ -279,11 +279,11 @@
 }
 
 .entry-list-copy strong {
-  font-size: 19px;
+  font-size: var(--font-entry);
 }
 
 .entry-list-preview {
-  font-size: 16px;
+  font-size: var(--font-body);
 }
 
 .entry-type-tag {
@@ -321,7 +321,7 @@
   min-height: max(180px, 45dvh);
   margin: 18px 0 0;
   padding: 20px;
-  font-size: 19px;
+  font-size: var(--font-entry);
 }
 
 .record-content {
@@ -349,21 +349,6 @@
   }
 }
 
-@media (max-width: 650px) {
-  .entries-page .app-layout:not(.sidebar-collapsed) {
-    flex-direction: column;
-  }
-
-  .entries-page .sidebar {
-    width: auto;
-    padding-block: 12px;
-    border-right: 0;
-  }
-
-  .entries-page .app-layout:not(.sidebar-collapsed) .sidebar-nav ul {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
 
 @media (prefers-reduced-motion: reduce) {
   .entries-workspace button,

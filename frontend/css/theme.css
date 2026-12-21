@@ -1,4 +1,11 @@
 :root {
+  --brand-font: "Snell Roundhand", "Segoe Script", "Brush Script MT", cursive;
+  --font-page: 36px;
+  --font-section: 28px;
+  --font-entry: 16px;
+  --font-body: 15px;
+  --font-meta: 13px;
+
   color-scheme: light;
   --bg: #f1ece2;
   --surface: #fcfaf6;
@@ -63,6 +70,13 @@ button.theme-switch {
 
 [data-theme="dark"] .theme-switch::before {
   transform: translateX(100%);
+}
+
+@media (max-width: 700px) {
+  :root {
+    --font-page: clamp(26px, 7vw, 34px);
+    --font-section: 24px;
+  }
 }
 
 @media (prefers-reduced-motion: no-preference) {

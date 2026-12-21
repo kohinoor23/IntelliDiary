@@ -17,15 +17,64 @@ function setCollapsed(collapsed) {
   collapseButton.setAttribute("aria-expanded", String(!collapsed));
 }
 
-setCollapsed(sessionStorage.getItem(storageKey) === "true");
+const drawer = document.querySelector("#dashboard-menu");
+const mobile = window.matchMedia("(max-width: 700px)");
+const compact = window.matchMedia("(width < 1024px)");
+
+if (drawer) {
+  const sidebar = layout.querySelector(".sidebar");
+  const toggle = layout.querySelector(".menu-toggle");
+
+  // Keep one navigation tree and restore the desktop preference after resizing.
+  function updateNavigation() {
+    drawer.close();
+    if (mobile.matches) {
+      setCollapsed(false);
+      drawer.append(sidebar);
+    } else {
+      drawer.after(sidebar);
+      setCollapsed(compact.matches || sessionStorage.getItem(storageKey) === "true");
+    }
+  }
+
+  toggle.addEventListener("click", () => drawer.showModal());
+  drawer.querySelector(".menu-close").addEventListener("click", () => drawer.close());
+  drawer.addEventListener("click", event => {
+    if (event.target === drawer) drawer.close();
+  });
+  mobile.addEventListener("change", updateNavigation);
+  compact.addEventListener("change", updateNavigation);
+  updateNavigation();
+} else {
+  setCollapsed(sessionStorage.getItem(storageKey) === "true");
+}
 
 collapseButton.addEventListener("click", () => {
   const collapsed = !layout.classList.contains("sidebar-collapsed");
   setCollapsed(collapsed);
-  sessionStorage.setItem(storageKey, String(collapsed));
+  if (!drawer || !compact.matches) {
+    sessionStorage.setItem(storageKey, String(collapsed));
+  }
 });
 
 collapseButton.disabled = false;
+
+const settingsDialog = document.createElement("dialog");
+settingsDialog.className = "feedback-dialog settings-dialog";
+settingsDialog.setAttribute("aria-labelledby", "settings-heading");
+settingsDialog.innerHTML = `
+  <h2 id="settings-heading">Settings</h2>
+  <form method="dialog">
+    <div class="tutorial-setting">
+      <label for="tutorial-mode">Tutorial mode</label>
+      <input id="tutorial-mode" type="checkbox" role="switch" data-tutorial-toggle aria-describedby="tutorial-help">
+      <p id="tutorial-help">Hover over a button or focus it with your keyboard to see what it does.</p>
+    </div>
+    <div class="feedback-actions"><button type="submit">Done</button></div>
+  </form>
+`;
+document.body.append(settingsDialog);
+layout.querySelector(".sidebar-settings").addEventListener("click", () => settingsDialog.showModal());
 
 const feedbackButton = document.createElement("button");
 feedbackButton.type = "button";
@@ -40,13 +89,13 @@ feedbackButton.innerHTML = `
 layout.querySelector(".sidebar-footer").append(feedbackButton);
 
 const feedbackDialog = document.createElement("dialog");
-feedbackDialog.className = "feedback-dialog";
+feedbackDialog.className = "feedback-dialog send-feedback-dialog";
 feedbackDialog.setAttribute("aria-labelledby", "feedback-heading");
 feedbackDialog.innerHTML = `
   <h2 id="feedback-heading">Send Feedback</h2>
   <form class="feedback-form">
-    <label for="feedback-content">Your feedback</label>
-    <textarea id="feedback-content" rows="5" placeholder="What is on your mind?" required autofocus></textarea>
+    <label for="feedback-content">What’s on your mind?</label>
+    <textarea id="feedback-content" rows="5" placeholder="Share an idea or tell us what went wrong…" required autofocus></textarea>
     <p class="feedback-error" role="alert"></p>
     <div class="feedback-actions">
       <button type="button">Cancel</button>

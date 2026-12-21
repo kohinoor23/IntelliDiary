@@ -8,19 +8,6 @@ body.recall-page {
   min-height: 0;
 }
 
-.recall-page .app-layout > .sidebar {
-  min-height: 0;
-}
-
-.recall-page .sidebar-nav {
-  min-height: 0;
-  overflow-y: auto;
-}
-
-.recall-page .sidebar-footer {
-  flex-shrink: 0;
-}
-
 .recall-workspace {
   --recall-bg: var(--app-workspace-bg);
   --recall-green: #183f27;
@@ -56,14 +43,14 @@ body.recall-page {
 .recall-header h1 {
   margin: 0 0 8px;
   color: var(--recall-green);
-  font-size: clamp(32px, 4vw, 56px);
+  font-size: var(--font-page);
   letter-spacing: -0.025em;
   line-height: 1.1;
 }
 
 .recall-header p {
   margin: 0;
-  font-size: clamp(17px, 1.8vw, 25px);
+  font-size: var(--font-body);
   line-height: 1.4;
 }
 
@@ -88,7 +75,7 @@ body.recall-page {
   flex-shrink: 0;
   margin: 20px 0 10px;
   color: var(--recall-green);
-  font-size: 17px;
+  font-size: var(--font-entry);
 }
 
 .recall-new-chat,
@@ -347,7 +334,7 @@ body.recall-page {
 
 .recall-bubble p {
   margin: 0;
-  font-size: clamp(16px, 1.45vw, 21px);
+  font-size: var(--font-body);
   line-height: 1.45;
   overflow-wrap: anywhere;
   white-space: pre-wrap;
@@ -357,7 +344,7 @@ body.recall-page {
   display: block;
   margin-top: 5px;
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--font-meta);
   text-align: right;
 }
 
@@ -373,7 +360,7 @@ body.recall-page {
 .recall-suggestions h2 {
   margin: 0 0 10px;
   color: var(--recall-green);
-  font-size: 19px;
+  font-size: var(--font-entry);
 }
 
 .recall-suggestion-list {
@@ -425,7 +412,7 @@ body.recall-page {
   background: var(--field);
   box-shadow: var(--recall-shadow);
   font: inherit;
-  font-size: clamp(17px, 1.7vw, 23px);
+  font-size: var(--font-entry);
 }
 
 .recall-form input::placeholder {
@@ -506,29 +493,6 @@ body.recall-page {
 }
 
 @media (max-width: 700px) {
-  .recall-page .app-layout:not(.sidebar-collapsed) {
-    flex-direction: column;
-  }
-
-  .recall-page .sidebar {
-    width: auto;
-    border-right: 0;
-    padding-block: 12px;
-  }
-
-  .recall-page .app-layout:not(.sidebar-collapsed) .sidebar-nav ul {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .recall-page .app-layout:not(.sidebar-collapsed) > .sidebar {
-    max-height: 25dvh;
-    overflow-y: auto;
-  }
-
-  .recall-page .app-layout:not(.sidebar-collapsed) .sidebar-nav {
-    flex-shrink: 0;
-  }
-
   .recall-suggestion-list {
     flex-wrap: nowrap;
     overflow-x: auto;

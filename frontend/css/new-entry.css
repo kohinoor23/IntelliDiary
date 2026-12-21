@@ -117,7 +117,7 @@
   padding: 0 22px;
   background: var(--editor-action);
   color: #fffdf7;
-  font-size: 18px;
+  font-size: var(--font-body);
   font-weight: 600;
 }
 
@@ -188,7 +188,7 @@
 .feedback-form .entry-share-choice {
   --share-gold: #bd8c35;
   color: var(--warn-ink);
-  font-size: 16px;
+  font-size: var(--font-entry);
   font-weight: 700;
 }
 
@@ -204,7 +204,7 @@
   display: inline-block;
   margin: 10px 0 8px;
   color: var(--accent-ink);
-  font-size: 13px;
+  font-size: var(--font-meta);
 }
 
 #entry-area-status, #save-dialog-status {
@@ -214,7 +214,7 @@
 
 #entry-area-status {
   color: var(--error);
-  font-size: 13px;
+  font-size: var(--font-meta);
 }
 
 #entry-area-status:empty, #save-dialog-status:empty {
@@ -234,7 +234,7 @@
 }
 
 .entry-title {
-  font-size: clamp(36px, 3.2vw, 54px);
+  font-size: var(--font-page);
   font-weight: 700;
   line-height: 1.15;
 }
@@ -249,7 +249,7 @@
   min-height: 280px;
   padding-top: 14px;
   resize: none;
-  font-size: clamp(19px, 1.65vw, 27px);
+  font-size: var(--font-entry);
   line-height: 1.35;
 }
 
@@ -378,22 +378,5 @@
   .entry-actions,
   .entry-tools {
     gap: 6px;
-  }
-}
-
-@media (max-width: 650px) {
-  .entry-page .app-layout:not(.sidebar-collapsed) {
-    flex-direction: column;
-    min-height: auto;
-  }
-
-  .entry-page .sidebar {
-    width: auto;
-    padding-block: 12px;
-    border-right: 0;
-  }
-
-  .entry-page .app-layout:not(.sidebar-collapsed) .sidebar-nav ul {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }

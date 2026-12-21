@@ -50,14 +50,14 @@
 .items-header h1 {
   margin: 0 0 8px;
   color: var(--items-green);
-  font-size: clamp(32px, 4vw, 56px);
+  font-size: var(--font-page);
   line-height: 1.1;
   letter-spacing: -0.025em;
 }
 
 .items-header p {
   margin: 0;
-  font-size: clamp(16px, 1.65vw, 24px);
+  font-size: var(--font-body);
   line-height: 1.4;
 }
 
@@ -85,7 +85,7 @@
   color: var(--items-green);
   background: transparent;
   font: inherit;
-  font-size: 17px;
+  font-size: var(--font-body);
   cursor: pointer;
   transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
 }
@@ -113,7 +113,7 @@
 
 .items-status {
   margin: 28px 0 20px;
-  font-size: 18px;
+  font-size: var(--font-body);
 }
 
 .items-status.items-error {
@@ -176,7 +176,7 @@
 
 .item-name {
   color: var(--items-green);
-  font-size: clamp(20px, 2vw, 28px);
+  font-size: var(--font-entry);
   font-weight: 700;
   overflow-wrap: anywhere;
 }
@@ -187,7 +187,7 @@
   border-radius: 999px;
   color: var(--items-green);
   background: var(--items-tag);
-  font-size: 14px;
+  font-size: var(--font-meta);
 }
 
 .item-review {
@@ -199,7 +199,7 @@
   display: grid;
   gap: 3px;
   margin-top: 5px;
-  font-size: clamp(15px, 1.35vw, 19px);
+  font-size: var(--font-body);
   line-height: 1.35;
   overflow-wrap: anywhere;
 }
@@ -215,7 +215,7 @@
 }
 
 .item-mention-count {
-  font-size: 16px;
+  font-size: var(--font-meta);
   white-space: nowrap;
 }
 
@@ -238,7 +238,7 @@
 .item-details h2 {
   margin: 0 0 8px;
   color: var(--items-green);
-  font-size: 19px;
+  font-size: var(--font-entry);
 }
 
 .item-mentions {
@@ -263,7 +263,7 @@
 .item-mention-meta,
 .item-tags {
   color: var(--muted);
-  font-size: 14px;
+  font-size: var(--font-meta);
 }
 
 .item-tags:empty {
@@ -283,7 +283,6 @@
 
   .item-mention-count {
     grid-column: 2;
-    font-size: 14px;
   }
 
   .item-chevron {

@@ -2,8 +2,6 @@
   const storageKey = "intellidiary-tutorial";
   const menAtWork = "Men at work.";
   const copy = {
-    tutorialOn: "Turn on tutorial mode to see extra help when you hover.",
-    tutorialOff: "Turn off tutorial mode.",
     search: "Search your diary entries and open a matching result.",
     theme: "Switch between light and dark mode.",
     profile: "Open your account menu.",
@@ -62,7 +60,7 @@
     Templates: menAtWork,
     Notes: menAtWork,
     Archive: menAtWork,
-    Settings: menAtWork
+    Settings: "Open settings to change tutorial mode."
   };
 
   let tutorialEnabled = localStorage.getItem(storageKey) === "on";
@@ -77,11 +75,8 @@
 
   function applyTutorialState() {
     document.documentElement.dataset.tutorial = tutorialEnabled ? "on" : "off";
-    document.querySelectorAll("[data-tutorial-toggle]").forEach(button => {
-      button.setAttribute("aria-pressed", String(tutorialEnabled));
-      button.setAttribute("aria-label", tutorialEnabled ? "Turn off tutorial mode" : "Turn on tutorial mode");
-      setTutorial(button, tutorialEnabled ? copy.tutorialOff : copy.tutorialOn);
-    });
+    const toggle = document.querySelector("[data-tutorial-toggle]");
+    if (toggle) toggle.checked = tutorialEnabled;
     syncNativeTitles();
     if (!tutorialEnabled) hideTooltip();
   }
@@ -101,7 +96,7 @@
     setTutorial(document.querySelector(".sidebar-collapse"), copy.collapse);
     setTutorial(document.querySelector(".sidebar-feedback"), copy.feedback);
 
-    document.querySelectorAll(".sidebar-nav a, .sidebar-footer a").forEach(link => {
+    document.querySelectorAll(".sidebar-nav a, .sidebar-settings").forEach(link => {
       setTutorial(link, sidebarCopy[link.textContent.trim()]);
     });
 
@@ -156,9 +151,6 @@
     setTutorial(document.getElementById("recall-question"), copy.question);
     setTutorial(document.getElementById("recall-send"), copy.send);
 
-    document.querySelectorAll("[data-tutorial-toggle]").forEach(button => {
-      setTutorial(button, tutorialEnabled ? copy.tutorialOff : copy.tutorialOn);
-    });
     syncNativeTitles();
   }
 
@@ -213,8 +205,6 @@
 
   function tutorialTarget(node) {
     if (!(node instanceof Element)) return null;
-    const toggle = node.closest("[data-tutorial-toggle]");
-    if (toggle) return toggle;
     if (!tutorialEnabled) return null;
     return node.closest("[data-tutorial]");
   }
@@ -247,11 +237,8 @@
     applyCopy();
     applyTutorialState();
 
-    document.querySelectorAll("[data-tutorial-toggle]").forEach(button => {
-      button.addEventListener("click", () => {
-        persistTutorial(!tutorialEnabled);
-        showTooltip(button);
-      });
+    document.querySelector("[data-tutorial-toggle]")?.addEventListener("change", event => {
+      persistTutorial(event.target.checked);
     });
 
     const observer = new MutationObserver(() => applyCopy());

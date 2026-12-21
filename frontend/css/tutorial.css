@@ -1,13 +1,3 @@
-.tutorial-toggle span {
-  font: 700 18px/1 Georgia, "Times New Roman", serif;
-  color: var(--heading-color);
-}
-
-.tutorial-toggle[aria-pressed="true"] {
-  background: var(--accent-soft);
-  border-color: var(--accent);
-}
-
 .tutorial-tooltip {
   position: fixed;
   z-index: 1000;
