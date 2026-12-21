@@ -1,5 +1,5 @@
 import { showError } from "../shared/errors.js";
-import { api, entryTypeNames, formatEntryDate, renderAreaTags } from "../shared/entry-api.js?v=areas";
+import { api, entryTypeNames, formatEntryDate, formatSearchScores, renderAreaTags } from "../shared/entry-api.js?v=search-scores";
 
 const list = document.getElementById("entry-list");
 const listStatus = document.getElementById("entry-list-status");
@@ -60,7 +60,7 @@ if (searchQuery) {
 }
 
 let entries = [];
-const similarityByEntry = new Map();
+const searchResultsByEntry = new Map();
 let filter = "";
 let selectedId = null;
 let selected = null;
@@ -133,9 +133,9 @@ function renderList() {
     addText(copy, "strong", entry.title);
     addText(copy, "span", entry.content.trim() || "No content", "entry-list-preview");
     renderAreaTags(addText(copy, "span", "", "entry-area-tags"), entry.area_ids, areasById);
-    const similarity = searchQuery ? similarityByEntry.get(entry.id) : undefined;
+    const match = searchQuery ? searchResultsByEntry.get(entry.id) : undefined;
     const updated = `Updated ${formatEntryDate(entry.updated_at)}`;
-    const score = Number.isFinite(similarity) ? ` · Similarity ${similarity.toFixed(3)}` : "";
+    const score = match ? ` · ${formatSearchScores(match)}` : "";
     addText(copy, "span", updated + score, "entry-meta");
     addText(card, "span", entryTypeNames[entry.entry_type], "entry-type-tag");
     list.append(card);
@@ -322,11 +322,15 @@ async function loadEntries() {
   if (searchQuery) listStatus.textContent = "Searching entries…";
   try {
     if (searchQuery) {
-      const query = new URLSearchParams({ q: searchQuery, top_k: "5" });
-      const matches = await api(`/api/entries/search?${query}`);
-      similarityByEntry.clear();
-      for (const { entry, similarity } of matches) similarityByEntry.set(entry.id, similarity);
-      entries = matches.map(match => match.entry);
+      const query = new URLSearchParams({ q: searchQuery, limit: "10" });
+      const [matches, allEntries] = await Promise.all([
+        api(`/api/entries/search?${query}`),
+        api("/api/entries")
+      ]);
+      const entriesById = new Map(allEntries.map(entry => [entry.id, entry]));
+      searchResultsByEntry.clear();
+      for (const match of matches) searchResultsByEntry.set(match.id, match);
+      entries = matches.map(match => entriesById.get(match.id)).filter(Boolean);
     } else {
       entries = await api("/api/entries");
     }

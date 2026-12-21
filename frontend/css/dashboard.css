@@ -687,6 +687,7 @@ body {
 }
 
 .main-layout > .topbar {
+  position: relative;
   grid-template-columns: minmax(150px, 1fr) minmax(0, 550px) minmax(150px, 1fr);
 }
 
@@ -704,6 +705,13 @@ body {
 
   .main-layout > .topbar .search {
     grid-column: 1;
+    position: static;
+  }
+
+  .main-layout > .topbar .search-results {
+    top: calc(100% + 4px);
+    left: 12px;
+    right: 12px;
   }
 
   .main-layout > .topbar .search kbd {
@@ -741,6 +749,7 @@ a.brand:hover {
 }
 
 .search {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 12px;
@@ -802,6 +811,94 @@ a.brand:hover {
 .search input:focus {
   outline: none;
   border-color: var(--accent);
+}
+
+.search-results {
+  position: absolute;
+  z-index: 12;
+  top: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  max-height: min(420px, 55dvh);
+  overflow-y: auto;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--ink);
+  background: var(--surface);
+  box-shadow: 0 6px 20px rgb(0 0 0 / 13%);
+}
+
+.search-results-status {
+  margin: 0;
+  padding: 9px 12px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.search-results-error {
+  color: var(--error);
+}
+
+.search-result {
+  display: block;
+  padding: 11px 12px;
+  border-radius: 6px;
+  color: var(--ink);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.search-result:is(:hover, :focus-visible) {
+  background: var(--accent-soft);
+}
+
+.search-result:focus-visible {
+  outline: 2px solid var(--accent-ink);
+  outline-offset: -2px;
+}
+
+.search-result-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+
+.search-result-heading strong {
+  font-size: 14px;
+  color: var(--heading-color);
+}
+
+.search-result-heading time {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.search-result-preview {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  margin: 5px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.search-result-scores {
+  margin: 5px 0 0;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--muted);
+}
+
+.search-result mark {
+  border-radius: 2px;
+  color: var(--warn-ink);
+  background: var(--warn-bg);
+  font-weight: 600;
 }
 
 .icon-button {

@@ -4,7 +4,7 @@
   const copy = {
     tutorialOn: "Turn on tutorial mode to see extra help when you hover.",
     tutorialOff: "Turn off tutorial mode.",
-    search: "Enter keywords to filter your diary entries.",
+    search: "Search your diary entries and open a matching result.",
     theme: "Switch between light and dark mode.",
     profile: "Open your account menu.",
     signOut: "Signout of IntelliDiary.",

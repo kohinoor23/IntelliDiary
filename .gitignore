@@ -9,3 +9,8 @@ traces/
 .DS_Store
 AGENTS.md
 *myIdeas.md
+# Local smoke tests
+backend/smokeScripts/
+
+# Local RAG evaluation
+rag_evaluation/

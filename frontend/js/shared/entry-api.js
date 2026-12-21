@@ -47,3 +47,8 @@ export function formatEntryDate(value, includeTime = false) {
     ...(dateOnly ? { timeZone: "UTC" } : {})
   }).format(date);
 }
+
+export function formatSearchScores(result) {
+  const format = score => Number.isFinite(score) ? score.toFixed(3) : "—";
+  return `Relevance ${format(result.relevance_score)} · BM25 ${format(result.bm25_score)} · Similarity ${format(result.similarity_score)}`;
+}

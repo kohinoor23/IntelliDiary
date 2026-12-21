@@ -1,13 +1,14 @@
 from __future__ import annotations
 
 import base64
+import datetime
 import hashlib
 import hmac
 import json
 import logging
 import os
 import time
-from datetime import date
+from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
 
@@ -35,6 +36,8 @@ from backend.accounts import (
     register_user,
 )
 from backend.ai.extractor import DiaryExtractor
+from backend.ai.reranker import get_reranker
+from backend.ai.semantic_search import get_semantic_search
 from backend.email_service import send_password_reset_email, send_verification_email
 from backend.otp_service import generate_otp, hash_otp
 from backend.schema import Area, Category, Entry, EntryType, Conversation, Message, SendMessageRequest, SendMessageResponse, Feedback, FeedbackRequest
@@ -43,7 +46,7 @@ from backend.service import (
     create_entry_for_user,
     edit_entry_for_user,
     extract_entry_for_user,
-    search_entries_for_user,
+    hybrid_search_entries_with_scores_for_user,
     send_message_for_user,
 )
 from backend.store import DiaryStore, InvalidAreaError
@@ -73,7 +76,17 @@ TOKEN_TTL_SECONDS = 60 * 60 * 24 * 7
 FRONTEND_DIR = Path(__file__).resolve().parents[1] / "frontend"
 logger = logging.getLogger(__name__)
 
-app = FastAPI(title="IntelliDiary")
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    """Initialize both local retrieval models before accepting requests."""
+    logging.basicConfig(level=logging.INFO)
+    await run_in_threadpool(get_semantic_search)
+    await run_in_threadpool(get_reranker)
+    yield
+
+
+app = FastAPI(title="IntelliDiary", lifespan=lifespan)
 oauth = OAuth()
 if GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET and GOOGLE_REDIRECT_URI:
     app.add_middleware(
@@ -232,7 +245,7 @@ class CreateEntryRequest(BaseModel):
     title: str = Field(min_length=1, pattern=r"\S")
     content: str = ""
     entry_type: EntryType = "one_time"
-    entry_date: date | None = None
+    entry_date: datetime.date | None = None
     area_ids: list[int] = Field(default_factory=list)
 
 
@@ -244,7 +257,7 @@ class EditEntryRequest(BaseModel):
     title: str | None = Field(default=None, min_length=1, pattern=r"\S")
     content: str | None = None
     entry_type: EntryType | None = None
-    entry_date: date | None = None
+    entry_date: datetime.date | None = None
     area_ids: list[int] | None = None
 
     @field_validator("title", "content", "entry_type", "area_ids")
@@ -679,29 +692,52 @@ def list_entries(
 
 
 class EntrySearchResult(BaseModel):
-    """A matching diary entry and its similarity score."""
+    """A diary entry preview with its retrieval and reranking scores."""
 
-    entry: Entry
-    similarity: float
+    id: str
+    title: str
+    content_preview: str
+    date: datetime.date | None
+    relevance_score: float
+    bm25_score: float | None
+    similarity_score: float | None
 
 
 @app.get("/api/entries/search", tags=["Entries"])
 def search_entries(
-    q: str = Query(min_length=1),
-    top_k: int = Query(default=5, ge=1, le=50),
+    response: Response,
+    q: str = Query(default=""),
+    limit: int = Query(default=10, ge=1, le=10),
     user: dict[str, Any] = Depends(get_current_user),
 ) -> list[EntrySearchResult]:
-    """Search the user's diary entries by semantic similarity."""
+    """Search the user's diary entries using hybrid retrieval and reranking."""
+    response.headers["Cache-Control"] = "no-store"
     query = q.strip()
     if not query:
-        raise HTTPException(status_code=422, detail="Search query cannot be blank.")
+        return []
 
     try:
-        matches = search_entries_for_user(store, int(user["uid"]), query, top_k)
-    except (EntryEmbeddingError, DatabaseError) as exc:
+        matches = hybrid_search_entries_with_scores_for_user(store, int(user["uid"]), query, limit)
+    except Exception as exc:
         logger.error("Entry search failed (%s)", type(exc).__name__)
         raise HTTPException(status_code=503, detail="Could not search entries. Please try again.") from None
-    return [EntrySearchResult(entry=entry, similarity=score) for entry, score in matches]
+
+    results = []
+    for match in matches:
+        entry = match.entry
+        preview = " ".join(entry.content.split())
+        if len(preview) > 180:
+            preview = preview[:179].rstrip() + "…"
+        results.append(EntrySearchResult(
+            id=entry.id,
+            title=entry.title,
+            content_preview=preview,
+            date=entry.entry_date or (entry.created_at.date() if entry.created_at else None),
+            relevance_score=match.relevance_score,
+            bm25_score=match.bm25_score,
+            similarity_score=match.similarity_score,
+        ))
+    return results
 
 
 @app.get("/api/entries/{entry_id}", tags=["Entries"])
