@@ -21,12 +21,12 @@ if (profileButton) {
 
   const signOut = document.createElement("button");
   signOut.type = "button";
-  signOut.className = "profile-sign-out";
+  signOut.className = "profile-signout";
   signOut.innerHTML = `
     <svg viewBox="0 0 24 24" aria-hidden="true">
       <path d="M10 17l5-5-5-5m5 5H3m9-8h7a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-7"/>
     </svg>
-    Sign out
+    Signout
   `;
 
   menu.append(email, signOut);
@@ -58,6 +58,6 @@ if (profileButton) {
     localStorage.removeItem("id_token");
     localStorage.removeItem("id_email");
     localStorage.removeItem("id_name");
-    window.location.replace("/frontend/html/authentication.html");
+    window.location.replace("/signin");
   });
 }

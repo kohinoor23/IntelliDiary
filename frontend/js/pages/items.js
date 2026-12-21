@@ -1,3 +1,4 @@
+import { showError } from "../shared/errors.js";
 const filters = document.getElementById("items-filters");
 const refresh = document.getElementById("refresh-items");
 const status = document.getElementById("items-status");
@@ -58,7 +59,7 @@ function renderItem(item) {
 async function loadItems() {
   const token = localStorage.getItem("id_token");
   if (!token) {
-    window.location.replace("/frontend/html/authentication.html");
+    window.location.replace("/signin");
     return;
   }
 
@@ -68,7 +69,6 @@ async function loadItems() {
   const query = category ? `?category=${encodeURIComponent(category)}` : "";
 
   list.setAttribute("aria-busy", "true");
-  status.classList.remove("items-error");
   status.textContent = "Loading liked items…";
   list.replaceChildren();
 
@@ -90,8 +90,7 @@ async function loadItems() {
     }
   } catch (error) {
     if (signal.aborted) return;
-    status.classList.add("items-error");
-    status.textContent = `Could not load liked items. ${error.message}`;
+    showError(`Could not load liked items. ${error.message}`, status);
   } finally {
     if (!signal.aborted) list.setAttribute("aria-busy", "false");
   }

@@ -1,5 +1,5 @@
-@import url("./theme.css");
-@import url("./authentication.css?v=display-name");
+@import url("./theme.css?v=slider");
+@import url("./authentication.css?v=first-last-name");
 @import url("./appearance.css");
 
 * { box-sizing: border-box; }
@@ -75,52 +75,6 @@ button.ghost:not(:disabled):hover {
   opacity: 0.9;
 }
 
-button.theme-switch {
-  flex: none;
-  display: grid;
-  grid-template-columns: repeat(2, 2.125rem);
-  place-items: center;
-  position: relative;
-  min-height: 2.75rem;
-  padding: 0.25rem;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  background: var(--surface-alt);
-  color: var(--muted);
-}
-
-.theme-switch::before {
-  content: "";
-  position: absolute;
-  inset: 0.25rem auto 0.25rem 0.25rem;
-  width: 2.125rem;
-  border-radius: 999px;
-  background: var(--accent-soft);
-}
-
-[data-theme="dark"] .theme-switch::before {
-  transform: translateX(100%);
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .theme-switch::before { transition: transform 0.2s ease; }
-}
-
-.theme-switch span {
-  position: relative;
-  font-size: 1.2rem;
-  line-height: 1;
-}
-
-[data-theme="light"] .theme-switch span:first-child,
-[data-theme="dark"] .theme-switch span:last-child {
-  color: var(--accent-ink);
-}
-
-.theme-switch:focus-visible {
-  outline: 2px solid var(--accent-ink);
-  outline-offset: 2px;
-}
 
 .error-text {
   color: var(--error);

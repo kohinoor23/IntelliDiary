@@ -5,9 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>IntelliDiary — Quiet Notes & Recall</title>
   <script src="/frontend/js/shared/theme.js?v=auth-logo"></script>
-  <script type="module" src="/frontend/js/pages/authentication.js?v=display-name"></script>
+  <script type="module" src="/frontend/js/pages/authentication.js?v=errors"></script>
   <link rel="icon" type="image/svg+xml" href="/frontend/icons/intellidiary-favicon.svg" />
-  <link rel="stylesheet" href="/frontend/css/common.css?v=display-name" />
+  <link rel="stylesheet" href="/frontend/css/common.css?v=first-last-name" />
   <link rel="stylesheet" href="/frontend/css/verify-email.css" />
 </head>
 <body class="authentication-page">
@@ -33,10 +33,10 @@
             class="auth-logo" />
         <span>IntelliDiary</span>
       </div>
-      <h2 id="auth-heading">Welcome back</h2>
-      <p class="auth-subtitle" id="auth-subtitle">Sign in to keep writing and retrieving diamonds.</p>
-      <div class="social-login">
-        <button type="button" class="social-button" id="google-sign-in">
+      <h2 id="auth-heading">Welcome</h2>
+      <p id="auth-subtitle" class="auth-subtitle">Write, reflect, rediscover.</p>
+      <div class="social-signin">
+        <button type="button" class="social-button" id="google-signin">
           <img src="/frontend/icons/google.svg" alt="" />
           <span>Continue with Google</span>
         </button>
@@ -56,30 +56,51 @@
       </div>
       <form id="auth-form" class="auth-form" novalidate>
         <div id="signup-name-field" hidden>
-          <label for="display-name">What should we call you?</label>
-          <input id="display-name" type="text" maxlength="80" autocomplete="nickname"
-            placeholder="Your name" />
+          <div class="auth-field">
+            <label for="first-name">First name</label>
+            <input id="first-name" type="text" maxlength="80" autocomplete="given-name" placeholder="First name" />
+          </div>
+          <div class="auth-field">
+            <label for="last-name">Last name</label>
+            <input id="last-name" type="text" maxlength="80" autocomplete="family-name" placeholder="Last name" />
+          </div>
         </div>
 
-        <label for="email">Email</label>
-        <input id="email" type="email" placeholder="you@example.com" />
-
-        <label for="password">Password</label>
-        <div class="password-wrapper">
-          <input id="password" type="password">
-          <button type="button" class="password-toggle" id="toggle-password"
-            aria-label="Show password" aria-controls="password">
-            <img id="password-eye" src="/frontend/icons/eye-off.svg" alt="">
-          </button>
+        <div class="auth-field">
+          <label for="email">Email</label>
+          <input id="email" type="email" placeholder="you@example.com" />
         </div>
-        <a class="auth-link forgot-password-link" id="forgot-password-link" href="/frontend/html/forgot-password.html">Forgot password?</a>
 
-        <button type="submit" class="primary" id="sign-in">Sign in</button>
-        <button type="button" class="ghost" id="create-account">Create account</button>
+        <div class="auth-field">
+          <div class="password-label-row">
+            <label for="password">Password</label>
+            <a class="auth-link forgot-password-link" id="forgot-password-link" href="/forgot-password">Forgot password?</a>
+          </div>
+          <div class="password-wrapper">
+            <input id="password" type="password">
+            <button type="button" class="password-toggle" id="toggle-password"
+              aria-label="Show password" aria-controls="password">
+              <img id="password-eye" src="/frontend/icons/eye-off.svg" alt="">
+            </button>
+          </div>
+        </div>
 
+        <button type="submit" class="primary" id="signin">Signin</button>
+        <p id="auth-status" aria-live="polite"></p>
+        <div class="auth-footer">
+          <p class="auth-legal">
+            By continuing, you agree to IntelliDiary's
+            <a class="auth-link" href="#">Terms of Use</a> and
+            <a class="auth-link" href="#">Privacy Policy</a>.
+          </p>
+          <div class="auth-footer-divider"></div>
+          <p class="auth-signup">
+            <span id="auth-footer-prompt">Don't have an account?</span>
+            <a class="auth-link" id="create-account" href="#">Sign up</a>
+          </p>
+        </div>
       </form>
 
-      <p id="auth-status" class="error-text" aria-live="polite"></p>
     </section>
   </div>
 </body>

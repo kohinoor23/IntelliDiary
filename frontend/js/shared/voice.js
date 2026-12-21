@@ -1,3 +1,4 @@
+import { showError } from "./errors.js";
 export function initVoiceInput({ writing, api }) {
   const recordButton = document.getElementById("record-voice");
   const voiceStatus = document.getElementById("voice-status");
@@ -59,7 +60,6 @@ export function initVoiceInput({ writing, api }) {
     const { signal } = session;
     recordButton.disabled = true;
     showPreview();
-    voiceStatus.classList.remove("entry-error");
     voiceStatus.textContent = "Waiting for microphone permission…";
 
     try {
@@ -83,8 +83,7 @@ export function initVoiceInput({ writing, api }) {
         session.abort();
         recorder = undefined;
         releaseMicrophone();
-        voiceStatus.classList.add("entry-error");
-        voiceStatus.textContent = "Could not record audio.";
+        showError("Could not record audio.", voiceStatus);
         setIdle();
       });
 
@@ -117,8 +116,7 @@ export function initVoiceInput({ writing, api }) {
           voiceStatus.textContent = "";
         } catch (error) {
           if (signal.aborted) return;
-          voiceStatus.classList.add("entry-error");
-          voiceStatus.textContent = error.message;
+          showError(error.message, voiceStatus);
         } finally {
           if (!signal.aborted) setIdle();
         }
@@ -134,8 +132,7 @@ export function initVoiceInput({ writing, api }) {
       if (signal.aborted) return;
       releaseMicrophone();
       recorder = undefined;
-      voiceStatus.classList.add("entry-error");
-      voiceStatus.textContent = "Could not start recording. Check microphone permissions.";
+      showError("Could not start recording. Check microphone permissions.", voiceStatus);
       setIdle();
     }
   });

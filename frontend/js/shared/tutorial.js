@@ -6,12 +6,9 @@
     tutorialOff: "Turn off tutorial mode.",
     search: "Enter keywords to filter your diary entries.",
     theme: "Switch between light and dark mode.",
-    notifications: menAtWork,
     profile: "Open your account menu.",
-    signOut: "Sign out of IntelliDiary.",
-    newEntry: "Click to create a new entry. Use a one-time entry for a single moment, or a recurring entry for something you return to.",
-    oneTimeEntry: "Write a one-time note for a single day or moment.",
-    recurringEntry: "Write a recurring note for a habit, routine, or topic you come back to.",
+    signOut: "Signout of IntelliDiary.",
+    newEntry: "Start writing a new entry. Choose its type when you save it.",
     home: "Go to your dashboard.",
     entries: "Browse, search, and open your saved diary entries.",
     liked: "See the places, food, and other things you enjoyed, pulled from your entries.",
@@ -22,11 +19,9 @@
     date: "Set the date this entry belongs to.",
     areas: "Choose the life areas this entry is about.",
     mic: "Record a voice note and add the transcript to this entry.",
-    extract: "Save this entry and pull liked items into Things You Liked.",
-    saveOneTime: "Save this as a one-time entry.",
-    saveRecurring: "Save this as a recurring entry.",
-    saveEntry: "Save this entry.",
-    saveChanges: "Save your edits to this entry.",
+    share: "Pull liked items from this entry into Things You Liked.",
+    saveEntry: "Open the save dialog to choose your entry details.",
+    confirmSave: "Save this entry with the selected details.",
     cancel: "Leave this entry.",
     entryDetails: "Change whether this is a one-time or recurring entry.",
     title: "Give this entry a title. A title is required to save.",
@@ -63,8 +58,7 @@
     "Things You Liked": copy.liked,
     "Ask Your Diary": copy.ask,
     Insights: menAtWork,
-    Search: menAtWork,
-    Areas: menAtWork,
+    Areas: "Manage your personal areas and browse tagged entries.",
     Templates: menAtWork,
     Notes: menAtWork,
     Archive: menAtWork,
@@ -98,23 +92,12 @@
     applyTutorialState();
   }
 
-  function saveButtonCopy(button) {
-    const label = button.textContent.trim().toLowerCase();
-    if (label === "save changes") return copy.saveChanges;
-    if (label === "save one-time entry") return copy.saveOneTime;
-    if (label === "save recurring entry") return copy.saveRecurring;
-    return copy.saveEntry;
-  }
-
   function applyCopy() {
     setTutorial(document.querySelector("form.search"), copy.search);
     setTutorial(document.querySelector("[data-theme-toggle]"), copy.theme);
-    setTutorial(document.querySelector('[aria-label="Notifications"]'), copy.notifications);
     setTutorial(document.querySelector("[data-profile-toggle]"), copy.profile);
-    setTutorial(document.querySelector(".profile-sign-out"), copy.signOut);
-    setTutorial(document.querySelector(".sidebar-new-entry summary"), copy.newEntry);
-    setTutorial(document.querySelector('.sidebar-entry-types a[href*="one_time"]'), copy.oneTimeEntry);
-    setTutorial(document.querySelector('.sidebar-entry-types a[href*="recurring"]'), copy.recurringEntry);
+    setTutorial(document.querySelector(".profile-signout"), copy.signOut);
+    setTutorial(document.querySelector(".sidebar-new-entry"), copy.newEntry);
     setTutorial(document.querySelector(".sidebar-collapse"), copy.collapse);
     setTutorial(document.querySelector(".sidebar-feedback"), copy.feedback);
 
@@ -122,18 +105,17 @@
       setTutorial(link, sidebarCopy[link.textContent.trim()]);
     });
 
-    document.querySelectorAll(".area-card").forEach(card => setTutorial(card, menAtWork));
+    document.querySelectorAll(".area-card").forEach(card => setTutorial(card, "Browse entries, or manage your personal areas."));
     document.querySelectorAll(".entry-name").forEach(link => setTutorial(link, copy.openEntry));
 
-    setTutorial(document.querySelector(".entry-date-control"), copy.date);
-    setTutorial(document.querySelector(".entry-area"), copy.areas);
+    setTutorial(document.getElementById("edit-entry-date"), copy.date);
+    setTutorial(document.querySelector(".entry-save-areas"), copy.areas);
     setTutorial(document.getElementById("record-voice"), copy.mic);
-    setTutorial(document.getElementById("save-and-extract"), copy.extract);
-    const saveButton = document.getElementById("save-entry");
-    if (saveButton) setTutorial(saveButton, saveButtonCopy(saveButton));
+    setTutorial(document.getElementById("share-entry"), copy.share);
+    setTutorial(document.getElementById("save-entry"), copy.saveEntry);
+    setTutorial(document.getElementById("confirm-save"), copy.confirmSave);
     setTutorial(document.getElementById("cancel-entry-edit"), copy.cancel);
-    setTutorial(document.getElementById("entry-edit-options"), copy.entryDetails);
-    setTutorial(document.querySelector(".entry-more"), menAtWork);
+    setTutorial(document.getElementById("edit-entry-type"), copy.entryDetails);
     setTutorial(document.querySelector(".entry-title"), copy.title);
     setTutorial(document.querySelector(".entry-writing"), copy.writing);
     setTutorial(document.getElementById("add-transcript"), copy.addTranscript);

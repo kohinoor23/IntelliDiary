@@ -1,4 +1,5 @@
-import { api, entryTypeNames, formatEntryDate } from "../shared/entry-api.js";
+import { showError } from "../shared/errors.js";
+import { api, entryTypeNames, formatEntryDate, renderAreaTags } from "../shared/entry-api.js?v=areas";
 
 const list = document.getElementById("entry-list");
 const listStatus = document.getElementById("entry-list-status");
@@ -11,6 +12,10 @@ const workspace = document.querySelector(".entries-workspace");
 const divider = document.getElementById("entries-divider");
 const params = new URLSearchParams(window.location.search);
 const searchQuery = params.get("q")?.trim() || "";
+const areaFilter = document.getElementById("area-filter");
+const areaFilterStatus = document.getElementById("area-filter-status");
+const writeAreaEntry = document.getElementById("write-area-entry");
+let areasById = new Map();
 
 const minListWidth = Number(divider.getAttribute("aria-valuemin"));
 const maxListWidth = Number(divider.getAttribute("aria-valuemax"));
@@ -75,13 +80,23 @@ function addText(parent, tag, value, className) {
 }
 
 function filteredEntries() {
-  return filter ? entries.filter(entry => entry.entry_type === filter) : entries;
+  return entries.filter(entry => matchesArea(entry) && (!filter || entry.entry_type === filter));
+}
+
+function matchesArea(entry) {
+  return !areaFilter.value || entry.area_ids.includes(Number(areaFilter.value));
 }
 
 function renderList() {
+  const currentArea = areasById.get(Number(areaFilter.value));
+  document.getElementById("entries-heading").textContent = currentArea?.name || "All entries";
+  document.getElementById("entries-description").textContent = currentArea?.description || "A long-form space for ideas, learning and evolving thoughts.";
+  writeAreaEntry.hidden = !currentArea;
+  if (currentArea) writeAreaEntry.href = `/entries/new?area_id=${currentArea.id}`;
+  document.getElementById("clear-entry-search").href = currentArea ? `/entries?area_id=${currentArea.id}` : "/entries";
   for (const button of filters) {
     const type = button.dataset.filter;
-    const count = type ? entries.filter(entry => entry.entry_type === type).length : entries.length;
+    const count = entries.filter(entry => matchesArea(entry) && (!type || entry.entry_type === type)).length;
     button.textContent = `${entryTypeNames[type] || "All"} (${count})`;
     button.setAttribute("aria-pressed", String(type === filter));
   }
@@ -109,7 +124,7 @@ function renderList() {
       mark.textContent = "↻";
     } else {
       const icon = document.createElement("img");
-      icon.src = "../icons/file-text.svg";
+      icon.src = "/frontend/icons/file-text.svg";
       icon.alt = "";
       mark.append(icon);
     }
@@ -117,6 +132,7 @@ function renderList() {
     const copy = addText(card, "span", "", "entry-list-copy");
     addText(copy, "strong", entry.title);
     addText(copy, "span", entry.content.trim() || "No content", "entry-list-preview");
+    renderAreaTags(addText(copy, "span", "", "entry-area-tags"), entry.area_ids, areasById);
     const similarity = searchQuery ? similarityByEntry.get(entry.id) : undefined;
     const updated = `Updated ${formatEntryDate(entry.updated_at)}`;
     const score = Number.isFinite(similarity) ? ` · Similarity ${similarity.toFixed(3)}` : "";
@@ -130,6 +146,7 @@ function renderDetail(entry) {
   record.hidden = false;
   document.getElementById("record-type").textContent = `${entryTypeNames[entry.entry_type]} entry`;
   document.getElementById("record-title").textContent = entry.title;
+  renderAreaTags(document.getElementById("record-areas"), entry.area_ids, areasById);
   const dates = [
     `Created ${formatEntryDate(entry.created_at)}`,
     `Updated ${formatEntryDate(entry.updated_at)}`
@@ -160,7 +177,7 @@ async function selectEntry(id) {
     detailStatus.textContent = "";
     renderDetail(entry);
   } catch (error) {
-    if (version === selectionVersion) detailStatus.textContent = `Could not load entry. ${error.message}`;
+    if (version === selectionVersion) showError(`Could not load entry. ${error.message}`, detailStatus);
   }
 }
 
@@ -188,7 +205,7 @@ async function mutate(operation, { deleting = false } = {}) {
       detailStatus.textContent = "";
     }
   } catch (error) {
-    detailStatus.textContent = `Could not save changes. ${error.message}`;
+    showError(`Could not save changes. ${error.message}`, detailStatus);
   } finally {
     saving = false;
     workspace.inert = false;
@@ -214,7 +231,8 @@ workspace.addEventListener("keydown", event => {
 document.getElementById("edit-entry").addEventListener("click", () => {
   const editorParams = new URLSearchParams({ id: selected.id });
   if (searchQuery) editorParams.set("q", searchQuery);
-  window.location.assign(`new-entry.html?${editorParams}`);
+  if (areaFilter.value) editorParams.set("area_id", areaFilter.value);
+  window.location.assign(`/entries/new?${editorParams}`);
 });
 
 extractButton.addEventListener("click", async () => {
@@ -235,9 +253,9 @@ extractButton.addEventListener("click", async () => {
       body: JSON.stringify({ entry_id: entry.id, entry_date: entry.entry_date, text })
     });
     detailStatus.textContent = "";
-    window.location.assign("items.html");
+    window.location.assign("/likes");
   } catch (error) {
-    detailStatus.textContent = `Could not extract liked items. ${error.message}`;
+    showError(`Could not extract liked items. ${error.message}`, detailStatus);
   } finally {
     extractButton.disabled = false;
     extractButton.textContent = "Share with IntelliDiary";
@@ -265,6 +283,17 @@ list.addEventListener("click", async event => {
   }
 });
 
+areaFilter.addEventListener("change", () => {
+  areaFilterStatus.textContent = "";
+  const url = new URL(window.location.href);
+  if (areaFilter.value) url.searchParams.set("area_id", areaFilter.value);
+  else url.searchParams.delete("area_id");
+  window.history.replaceState(null, "", url);
+  const visible = filteredEntries();
+  if (visible.some(entry => entry.id === selectedId)) renderList();
+  else selectEntry(visible[0]?.id || null);
+});
+
 for (const button of filters) {
   button.addEventListener("click", () => {
     filter = button.dataset.filter;
@@ -276,6 +305,20 @@ for (const button of filters) {
 
 async function loadEntries() {
   for (const button of filters) button.disabled = true;
+  areaFilter.disabled = true;
+  const currentParams = new URLSearchParams(window.location.search);
+  try {
+    const areas = await api("/api/areas");
+    areasById = new Map(areas.map(area => [area.id, area]));
+    areaFilter.replaceChildren(new Option("All areas", ""));
+    for (const area of areas) areaFilter.add(new Option(area.name, area.id));
+    const requestedArea = currentParams.get("area_id");
+    areaFilter.value = areasById.has(Number(requestedArea)) ? requestedArea : "";
+    areaFilterStatus.textContent = "";
+    if (requestedArea && !areaFilter.value) showError("This area is no longer available.");
+  } catch (error) {
+    showError(`Could not load areas. ${error.message}`, areaFilterStatus);
+  }
   if (searchQuery) listStatus.textContent = "Searching entries…";
   try {
     if (searchQuery) {
@@ -287,16 +330,21 @@ async function loadEntries() {
     } else {
       entries = await api("/api/entries");
     }
-    const id = params.get("id");
-    const requestedEntry = id && (!searchQuery || entries.some(entry => entry.id === id)) ? id : null;
-    await selectEntry(requestedEntry || entries[0]?.id || null);
+    const id = currentParams.get("id");
+    const visible = filteredEntries();
+    const requestedEntry = visible.some(entry => entry.id === id) ? id : null;
+    await selectEntry(requestedEntry || visible[0]?.id || null);
   } catch (error) {
-    listStatus.textContent = searchQuery
+    showError(searchQuery
       ? `Could not search entries. ${error.message}`
-      : `Could not load entries. ${error.message}`;
+      : `Could not load entries. ${error.message}`, listStatus);
   } finally {
     for (const button of filters) button.disabled = !entries.length;
+    areaFilter.disabled = !areasById.size;
   }
 }
 
 loadEntries();
+window.addEventListener("pageshow", event => {
+  if (event.persisted) loadEntries();
+});

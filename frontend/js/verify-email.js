@@ -1,9 +1,10 @@
+import { showError } from "./shared/errors.js";
 import {
   OTP_EXPIRY_MS, RESEND_COOLDOWN_MS, formatCountdown, secondsRemaining, setupOtpInputs
 } from "./shared/auth-controls.js";
 
-const verificationUrl = "/frontend/html/verify-email.html";
-const signInUrl = "/frontend/html/authentication.html";
+const verificationUrl = "/verify-email";
+const signInUrl = "/signin";
 
 export async function showEmailVerification(credentials, codeSent, finishSignIn) {
   // Keep the same document so verification can use the password held in memory.
@@ -33,8 +34,8 @@ export async function showEmailVerification(credentials, codeSent, finishSignIn)
   let locked = false;
 
   function showStatus(message, isError = false) {
-    status.textContent = message;
-    status.classList.toggle("error-text", isError);
+    if (isError) showError(message, status);
+    else status.textContent = message;
   }
 
   function updateControls() {
@@ -141,5 +142,5 @@ export async function showEmailVerification(credentials, codeSent, finishSignIn)
 const standaloneForm = document.getElementById("verify-email-form");
 if (standaloneForm) {
   standaloneForm.querySelector("#verification-status").textContent =
-    "Return to sign in to continue email verification.";
+    "Return to signin to continue email verification.";
 }

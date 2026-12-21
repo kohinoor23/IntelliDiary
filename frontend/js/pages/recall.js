@@ -1,3 +1,4 @@
+import { showError } from "../shared/errors.js";
 import { api } from "../shared/entry-api.js";
 
 const conversation = document.getElementById("recall-conversation");
@@ -36,8 +37,8 @@ function appendMessage(sender, text, createdAt) {
     avatar.textContent = email.charAt(0).toUpperCase() || "U";
   } else {
     const icon = document.createElement("img");
-    icon.dataset.lightSrc = "../icons/intellidiary-favicon-green.svg";
-    icon.dataset.darkSrc = "../icons/intellidiary-favicon.svg";
+    icon.dataset.lightSrc = "/frontend/icons/intellidiary-favicon-green.svg";
+    icon.dataset.darkSrc = "/frontend/icons/intellidiary-favicon.svg";
     icon.src = document.documentElement.dataset.theme === "dark" ? icon.dataset.darkSrc : icon.dataset.lightSrc;
     icon.alt = "";
     avatar.append(icon);
@@ -165,7 +166,7 @@ function renderConversationRow(item) {
         closeEditor();
         await loadConversations();
       } catch (error) {
-        historyStatus.textContent = `Could not rename conversation. ${error.message}`;
+        showError(`Could not rename conversation. ${error.message}`, historyStatus);
       } finally {
         save.disabled = cancel.disabled = input.disabled = false;
       }
@@ -190,7 +191,7 @@ function renderConversationRow(item) {
       if (selectedConversationId === item.id) await selectConversation(null);
       await loadConversations();
     } catch (error) {
-      historyStatus.textContent = `Could not delete conversation. ${error.message}`;
+      showError(`Could not delete conversation. ${error.message}`, historyStatus);
     } finally {
       more.disabled = false;
     }
@@ -220,7 +221,7 @@ async function loadConversations(restoreSelection = false) {
       }
     }
   } catch (error) {
-    if (request === historyRequest) historyStatus.textContent = `Could not load conversations. ${error.message}`;
+    if (request === historyRequest) showError(`Could not load conversations. ${error.message}`, historyStatus);
   }
 }
 
@@ -256,7 +257,7 @@ async function selectConversation(conversationId) {
     }
     scrollToLatest();
   } catch (error) {
-    if (request === selectionRequest) status.textContent = `Could not load messages. ${error.message}`;
+    if (request === selectionRequest) showError(`Could not load messages. ${error.message}`, status);
   } finally {
     if (request === selectionRequest) {
       loadingMessages = false;
@@ -277,7 +278,7 @@ async function submitQuestion(value) {
 
   const token = localStorage.getItem("id_token");
   if (!token) {
-    window.location.replace("/frontend/html/authentication.html");
+    window.location.replace("/signin");
     return;
   }
 
@@ -302,7 +303,7 @@ async function submitQuestion(value) {
     const data = await response.json().catch(() => null);
     if (!response.ok) {
       const detail = typeof data?.detail === "string" ? data.detail : "Please try again.";
-      throw new Error(response.status === 401 ? "Please sign in again." : detail);
+      throw new Error(response.status === 401 ? "Please signin again." : detail);
     }
     if (typeof data?.conversation_id !== "string" || !data.conversation_id ||
         typeof data?.answer !== "string" || !data.answer.trim()) {
@@ -318,8 +319,8 @@ async function submitQuestion(value) {
     }
     await loadConversations();
   } catch (error) {
-    reply.body.classList.add("recall-error");
-    reply.body.textContent = `Could not get an answer. ${error.message}`;
+    reply.body.closest(".recall-message").remove();
+    showError(`Could not get an answer. ${error.message}`);
   } finally {
     updateTime(reply.time);
     setAwaitingResponse(false);

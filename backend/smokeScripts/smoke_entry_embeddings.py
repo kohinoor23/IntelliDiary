@@ -36,7 +36,7 @@ def main() -> None:
     with store._connect() as conn:
         row = conn.execute(
             "INSERT INTO users (email, password_hash) VALUES (%s, %s) RETURNING id",
-            (f"embedding-smoke-{uuid4()}@example.invalid", "smoke-test-no-login"),
+            (f"embedding-smoke-{uuid4()}@example.invalid", "smoke-test-no-signin"),
         ).fetchone()
         user_id = row["id"]
 

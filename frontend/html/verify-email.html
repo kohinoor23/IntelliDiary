@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Verify your email — IntelliDiary</title>
   <script src="/frontend/js/shared/theme.js"></script>
-  <script type="module" src="/frontend/js/verify-email.js"></script>
+  <script type="module" src="/frontend/js/verify-email.js?v=errors"></script>
   <link rel="icon" type="image/svg+xml" href="/frontend/icons/intellidiary-favicon.svg" />
   <link rel="stylesheet" href="/frontend/css/common.css" />
   <link rel="stylesheet" href="/frontend/css/verify-email.css" />
@@ -50,8 +50,8 @@
         Didn’t receive the code? <button type="button" id="resend-code" disabled>Resend code</button>
       </p>
 
-      <form id="verification-back" action="/frontend/html/authentication.html" method="get">
-        <button type="submit" class="ghost">Back to sign in</button>
+      <form id="verification-back" action="/signin" method="get">
+        <button type="submit" class="ghost">Back to signin</button>
       </form>
     </div>
   </main>

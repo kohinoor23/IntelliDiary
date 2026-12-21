@@ -1,11 +1,11 @@
+import { showError } from "../shared/errors.js";
 import {
   OTP_EXPIRY_MS, RESEND_COOLDOWN_MS, formatCountdown, secondsRemaining,
   setupOtpInputs, setupPasswordToggles
 } from "../shared/auth-controls.js";
 
 (() => {
-  const pageRoot = "/frontend/html/";
-  const forgotUrl = `${pageRoot}forgot-password.html`;
+  const forgotUrl = `/forgot-password`;
   const form = document.getElementById("forgot-password-form");
   if (!form) {
     window.location.replace(forgotUrl);
@@ -20,8 +20,8 @@ import {
 
   function showStatus(form, message, isError = false) {
     const status = form.querySelector(".reset-status");
-    status.textContent = message;
-    status.classList.toggle("error-text", isError);
+    if (isError) showError(message, status);
+    else status.textContent = message;
   }
 
   async function post(action, body) {
@@ -43,7 +43,7 @@ import {
   }
 
   async function loadScreen(name) {
-    const url = `${pageRoot}${name}.html`;
+    const url = `/${name}`;
     const response = await fetch(url, { signal: controller.signal });
     if (!response.ok) throw new Error("Could not open the next password reset screen. Try again.");
     const page = new DOMParser().parseFromString(await response.text(), "text/html");
@@ -182,7 +182,7 @@ import {
         localStorage.removeItem("id_token");
         localStorage.removeItem("id_email");
         localStorage.removeItem("id_name");
-        window.location.replace(`${pageRoot}authentication.html`);
+        window.location.replace(`/signin`);
       }, () => { submit.disabled = busy || !resetToken; });
     });
   }

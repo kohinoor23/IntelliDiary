@@ -23,20 +23,21 @@ from httpx import HTTPError
 from itsdangerous import BadData, URLSafeTimedSerializer
 from joserfc.errors import JoseError
 from psycopg import Connection, Error as DatabaseError
+from psycopg.errors import UniqueViolation
 from psycopg.rows import DictRow
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from starlette.middleware.sessions import SessionMiddleware
 
 from backend.accounts import (
     get_or_create_google_user,
-    google_display_name,
-    normalize_display_name,
+    google_names,
+    normalize_name,
     register_user,
 )
 from backend.ai.extractor import DiaryExtractor
 from backend.email_service import send_password_reset_email, send_verification_email
 from backend.otp_service import generate_otp, hash_otp
-from backend.schema import Category, Entry, EntryType, Conversation, Message, SendMessageRequest, SendMessageResponse, Feedback, FeedbackRequest
+from backend.schema import Area, Category, Entry, EntryType, Conversation, Message, SendMessageRequest, SendMessageResponse, Feedback, FeedbackRequest
 from backend.service import (
     EntryEmbeddingError,
     create_entry_for_user,
@@ -45,7 +46,7 @@ from backend.service import (
     search_entries_for_user,
     send_message_for_user,
 )
-from backend.store import DiaryStore
+from backend.store import DiaryStore, InvalidAreaError
 
 load_dotenv()
 INVITE_ONLY = os.getenv("INVITE_ONLY", "true").lower() == "true"
@@ -149,7 +150,7 @@ def get_current_user(
         raise HTTPException(status_code=401, detail="Missing Bearer token")
     user = _decode_token(credentials.credentials.strip())
     if user.get("email_verified") is not True:
-        raise HTTPException(status_code=401, detail="Sign in again to continue")
+        raise HTTPException(status_code=401, detail="Signin again to continue")
     _require_verified_session(user["uid"], user["email"], user.get("session_version", 0))
     return user
 
@@ -164,7 +165,7 @@ def _require_verified_session(user_id: int, email: str, session_version: int) ->
     if row is None or not row["email_verified"]:
         raise HTTPException(status_code=403, detail="Email verification required")
     if row["session_version"] != session_version:
-        raise HTTPException(status_code=401, detail="Session expired. Sign in again.")
+        raise HTTPException(status_code=401, detail="Session expired. Signin again.")
 
 
 class AuthRequest(BaseModel):
@@ -177,15 +178,16 @@ class AuthRequest(BaseModel):
 class SignupRequest(AuthRequest):
     """Email, password, and the name used in greetings."""
 
-    display_name: str = Field(..., min_length=1, max_length=80)
+    first_name: str = Field(..., min_length=1, max_length=80)
+    last_name: str = Field(..., min_length=1, max_length=80)
 
-    @field_validator("display_name")
+    @field_validator("first_name", "last_name")
     @classmethod
-    def validate_display_name(cls, value: str) -> str:
+    def validate_name(cls, value: str) -> str:
         """Keep a non-empty name for the signed-in greeting."""
-        name = normalize_display_name(value)
+        name = normalize_name(value)
         if name is None:
-            raise ValueError("Enter the name we should call you")
+            raise ValueError("Enter your first and last name")
         return name
 
 
@@ -231,6 +233,7 @@ class CreateEntryRequest(BaseModel):
     content: str = ""
     entry_type: EntryType = "one_time"
     entry_date: date | None = None
+    area_ids: list[int] = Field(default_factory=list)
 
 
 class EditEntryRequest(BaseModel):
@@ -242,14 +245,24 @@ class EditEntryRequest(BaseModel):
     content: str | None = None
     entry_type: EntryType | None = None
     entry_date: date | None = None
+    area_ids: list[int] | None = None
 
-    @field_validator("title", "content", "entry_type")
+    @field_validator("title", "content", "entry_type", "area_ids")
     @classmethod
-    def reject_null_fields(cls, value: str | None) -> str:
+    def reject_null_fields(cls, value: str | list[int] | None) -> str | list[int]:
         """Reject explicit null values for required entry fields."""
         if value is None:
             raise ValueError("Field cannot be null")
         return value
+
+
+class AreaRequest(BaseModel):
+    """Fields for creating or editing a personal area."""
+
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    name: str = Field(min_length=1, max_length=80)
+    description: str = Field(default="", max_length=240)
 
 
 class ConversationTitleRequest(BaseModel):
@@ -272,24 +285,21 @@ def _account_session(row: DictRow) -> dict[str, Any]:
         "user_id": row["id"],
         "email": row["email"],
     }
-    if row.get("display_name"):
-        payload["display_name"] = row["display_name"]
+    payload["first_name"] = row["first_name"]
+    payload["last_name"] = row["last_name"]
     return payload
 
 
 def _user_profile(user_id: int) -> dict[str, Any]:
-    """Load the signed-in account's email and display name."""
+    """Load the signed-in account's email and names."""
     with store._connect() as conn:
         row = conn.execute(
-            "SELECT email, display_name FROM users WHERE id = %s",
+            "SELECT email, first_name, last_name FROM users WHERE id = %s",
             (user_id,),
         ).fetchone()
     if row is None:
-        raise HTTPException(status_code=401, detail="Sign in again to continue")
-    profile = {"email": row["email"]}
-    if row["display_name"]:
-        profile["display_name"] = row["display_name"]
-    return profile
+        raise HTTPException(status_code=401, detail="Signin again to continue")
+    return dict(row)
 
 
 @app.post("/api/auth/signup", tags=["Authentication"])
@@ -299,7 +309,7 @@ def signup(req: SignupRequest) -> dict[str, Any]:
     if not _registration_allowed(email):
         raise HTTPException(status_code=403, detail=INVITE_ONLY_MESSAGE)
     with store._connect() as conn:
-        user_id = register_user(conn, email, req.password, req.display_name)
+        user_id = register_user(conn, email, req.password, req.first_name, req.last_name)
         if user_id is None:
             raise HTTPException(status_code=409, detail="Email already registered")
         _send_email_otp(conn, user_id, email)
@@ -312,7 +322,7 @@ def _password_account(req: AuthRequest) -> DictRow:
     with store._connect() as conn:
         row = conn.execute(
             """
-            SELECT id, email, password_hash, email_verified, session_version, display_name
+            SELECT id, email, password_hash, email_verified, session_version, first_name, last_name
             FROM users WHERE email = %s
             """,
             (email,),
@@ -368,8 +378,8 @@ def resend_verification(req: AuthRequest) -> dict[str, bool]:
     return {"verification_required": True}
 
 
-@app.post("/api/auth/login", tags=["Authentication"])
-def login(req: AuthRequest) -> dict[str, Any]:
+@app.post("/api/auth/signin", tags=["Authentication"])
+def signin(req: AuthRequest) -> dict[str, Any]:
     """Issue a token for a verified password account."""
     row = _password_account(req)
     if not row["email_verified"]:
@@ -466,12 +476,12 @@ def reset_password(req: ResetPasswordRequest, request: Request) -> Response:
     return Response(status_code=204)
 
 
-@app.get("/api/auth/google/login", response_class=RedirectResponse, status_code=302, tags=["Authentication"])
-async def google_login(request: Request) -> RedirectResponse:
+@app.get("/api/auth/google/signin", response_class=RedirectResponse, status_code=302, tags=["Authentication"])
+async def google_signin(request: Request) -> RedirectResponse:
     """Start the Google OpenID Connect authorization flow."""
     google = oauth.create_client("google")
     if google is None or not GOOGLE_REDIRECT_URI:
-        raise HTTPException(status_code=503, detail="Google sign-in is not configured")
+        raise HTTPException(status_code=503, detail="Google signin is not configured")
 
     response = await google.authorize_redirect(request, GOOGLE_REDIRECT_URI)
     response.headers["Cache-Control"] = "no-store"
@@ -479,12 +489,12 @@ async def google_login(request: Request) -> RedirectResponse:
 
 
 def _resolve_google_user(
-    subject: str, email: str, allow_create: bool, display_name: str | None
+    subject: str, email: str, allow_create: bool, first_name: str | None, last_name: str | None
 ) -> tuple[int, str, int] | None:
     """Resolve the Google account and bind the handoff to its session version."""
     with store._connect() as conn:
         account = get_or_create_google_user(
-            conn, subject, email, allow_create=allow_create, display_name=display_name
+            conn, subject, email, allow_create=allow_create, first_name=first_name, last_name=last_name
         )
         if account is None:
             return None
@@ -496,9 +506,9 @@ def _resolve_google_user(
 
 
 def _google_auth_redirect(result: str) -> RedirectResponse:
-    """Return to the sign-in page with a status marker."""
+    """Return to the signin page with a status marker."""
     return RedirectResponse(
-        f"/frontend/html/authentication.html?google={result}",
+        f"/signin?google={result}",
         status_code=303,
         headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"},
     )
@@ -509,7 +519,7 @@ async def google_callback(request: Request) -> RedirectResponse:
     """Verify the Google identity and resolve its IntelliDiary account."""
     google = oauth.create_client("google")
     if google is None:
-        raise HTTPException(status_code=503, detail="Google sign-in is not configured")
+        raise HTTPException(status_code=503, detail="Google signin is not configured")
 
     try:
         token = await google.authorize_access_token(
@@ -536,9 +546,9 @@ async def google_callback(request: Request) -> RedirectResponse:
 
     email = email.strip().lower()
     allow_create = _registration_allowed(email)
-    display_name = google_display_name(userinfo)
+    first_name, last_name = google_names(userinfo)
     account = await run_in_threadpool(
-        _resolve_google_user, subject, email, allow_create, display_name
+        _resolve_google_user, subject, email, allow_create, first_name, last_name
     )
     if account is None:
         return _google_auth_redirect("email_in_use" if allow_create else "invite_only")
@@ -557,16 +567,16 @@ async def google_callback(request: Request) -> RedirectResponse:
 
 
 @app.post(GOOGLE_HANDOFF_PATH, tags=["Authentication"])
-def complete_google_login(request: Request, response: Response) -> dict[str, Any]:
-    """Issue the IntelliDiary bearer token for a verified Google sign-in."""
+def complete_google_signin(request: Request, response: Response) -> dict[str, Any]:
+    """Issue the IntelliDiary bearer token for a verified Google signin."""
     handoff = request.cookies.get(GOOGLE_HANDOFF_COOKIE)
     if not handoff or oauth.create_client("google") is None:
-        raise HTTPException(status_code=401, detail="Google sign-in expired. Start again.")
+        raise HTTPException(status_code=401, detail="Google signin expired. Start again.")
     try:
         user_id, email, *versions = google_handoff.loads(handoff, max_age=GOOGLE_HANDOFF_TTL)
         session_version = versions[0] if versions else 0
     except (BadData, ValueError) as exc:
-        raise HTTPException(status_code=401, detail="Google sign-in expired. Start again.") from exc
+        raise HTTPException(status_code=401, detail="Google signin expired. Start again.") from exc
 
     _require_verified_session(user_id, email, session_version)
     response.delete_cookie(
@@ -583,8 +593,8 @@ def complete_google_login(request: Request, response: Response) -> dict[str, Any
         "user_id": user_id,
         "email": email,
     }
-    if profile.get("display_name"):
-        payload["display_name"] = profile["display_name"]
+    payload["first_name"] = profile["first_name"]
+    payload["last_name"] = profile["last_name"]
     return payload
 
 
@@ -611,11 +621,48 @@ def _get_entry_or_404(user_id: int, entry_id: str) -> Entry:
     return entry
 
 
+@app.get("/api/areas", tags=["Areas"])
+def list_areas(user: dict[str, Any] = Depends(get_current_user)) -> list[Area]:
+    """List the signed-in account's areas."""
+    return [Area(**area) for area in store.list_areas(int(user["uid"]))]
+
+
+@app.post("/api/areas", status_code=201, tags=["Areas"])
+def create_area(req: AreaRequest, user: dict[str, Any] = Depends(get_current_user)) -> Area:
+    """Create a new personal area."""
+    try:
+        return Area(**store.create_area(int(user["uid"]), req.name, req.description))
+    except UniqueViolation:
+        raise HTTPException(status_code=409, detail="An area with that name already exists.") from None
+
+
+@app.patch("/api/areas/{area_id}", tags=["Areas"])
+def edit_area(area_id: int, req: AreaRequest, user: dict[str, Any] = Depends(get_current_user)) -> Area:
+    """Update the name and description of an owned area."""
+    try:
+        area = store.edit_area(int(user["uid"]), area_id, req.name, req.description)
+    except UniqueViolation:
+        raise HTTPException(status_code=409, detail="An area with that name already exists.") from None
+    if area is None:
+        raise HTTPException(status_code=404, detail="Area not found.")
+    return Area(**area)
+
+
+@app.delete("/api/areas/{area_id}", status_code=204, tags=["Areas"])
+def delete_area(area_id: int, user: dict[str, Any] = Depends(get_current_user)) -> Response:
+    """Remove an area and its associations without deleting entries."""
+    if not store.delete_area(int(user["uid"]), area_id):
+        raise HTTPException(status_code=404, detail="Area not found.")
+    return Response(status_code=204)
+
+
 @app.post("/api/entries", status_code=201, tags=["Entries"])
 def create_entry(req: CreateEntryRequest, user: dict[str, Any] = Depends(get_current_user)) -> Entry:
     """Create a diary entry and its search embedding."""
     try:
         return create_entry_for_user(store, int(user["uid"]), Entry(**req.model_dump()))
+    except InvalidAreaError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
     except (EntryEmbeddingError, DatabaseError) as exc:
         logger.error("Entry creation failed (%s)", type(exc).__name__)
         raise HTTPException(status_code=503, detail="Could not save entry. Please try again.") from None
@@ -624,10 +671,11 @@ def create_entry(req: CreateEntryRequest, user: dict[str, Any] = Depends(get_cur
 @app.get("/api/entries", tags=["Entries"])
 def list_entries(
     entry_type: EntryType | None = Query(default=None),
+    area_id: int | None = Query(default=None, ge=1),
     user: dict[str, Any] = Depends(get_current_user),
 ) -> list[Entry]:
-    """List the user's diary entries, optionally filtered by entry type."""
-    return store.list_entries(int(user["uid"]), entry_type=entry_type)
+    """List the user's diary entries, optionally filtered by type or area."""
+    return store.list_entries(int(user["uid"]), entry_type=entry_type, area_id=area_id)
 
 
 class EntrySearchResult(BaseModel):
@@ -669,6 +717,8 @@ def edit_entry(
     """Update an owned diary entry and refresh its embedding as needed."""
     try:
         entry = edit_entry_for_user(store, int(user["uid"]), entry_id, **req.model_dump(exclude_unset=True))
+    except InvalidAreaError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
     except (EntryEmbeddingError, DatabaseError) as exc:
         logger.error("Entry edit failed (%s)", type(exc).__name__)
         raise HTTPException(status_code=503, detail="Could not save entry. Please try again.") from None
@@ -822,15 +872,39 @@ def submit_feedback(req: FeedbackRequest, user: dict[str, Any] = Depends(get_cur
         raise HTTPException(status_code=503, detail="Could not send feedback. Please try again.") from None
 
 
-@app.get("/", response_class=FileResponse, tags=["Frontend"])
-@app.get("/frontend/html/authentication.html", response_class=FileResponse, include_in_schema=False, tags=["Frontend"])
-def authentication_page() -> FileResponse:
-    """Serve the IntelliDiary sign-in page."""
+PAGE_FILES = {
+    "/signin": "authentication.html",
+    "/dashboard": "dashboard.html",
+    "/entries/new": "new-entry.html",
+    "/entries": "entries.html",
+    "/likes": "items.html",
+    "/ask": "ask.html",
+    "/areas": "areas.html",
+    "/forgot-password": "forgot-password.html",
+    "/reset-password": "reset-password.html",
+    "/verify-email": "verify-email.html",
+    "/verify-reset-code": "verify-reset-code.html",
+}
+
+
+def serve_page(request: Request) -> FileResponse:
+    """Serve the HTML file for a clean page URL."""
     return FileResponse(
-        FRONTEND_DIR / "html" / "authentication.html",
+        FRONTEND_DIR / "html" / PAGE_FILES[request.url.path],
         media_type="text/html",
         headers={"Cache-Control": "no-store"},
     )
 
 
-app.mount("/frontend", StaticFiles(directory=FRONTEND_DIR), name="frontend")
+@app.get("/", include_in_schema=False)
+def home_page() -> RedirectResponse:
+    """Redirect to the signin page."""
+    return RedirectResponse("/signin")
+
+
+for path in PAGE_FILES:
+    app.add_api_route(path, serve_page, methods=["GET"], include_in_schema=False)
+
+
+for asset_dir in ("css", "js", "icons"):
+    app.mount(f"/frontend/{asset_dir}", StaticFiles(directory=FRONTEND_DIR / asset_dir), name=asset_dir)

@@ -1,3 +1,4 @@
+import { showError } from "./errors.js";
 import { api } from "./entry-api.js";
 
 const collapseButton = document.querySelector(".sidebar-collapse");
@@ -5,7 +6,7 @@ const layout = collapseButton.closest(".app-layout");
 const label = collapseButton.querySelector("span");
 const storageKey = "intellidiary-sidebar-collapsed";
 
-for (const item of layout.querySelectorAll(".brand, .sidebar-nav a, .sidebar-new-entry summary, .sidebar-footer a")) {
+for (const item of layout.querySelectorAll(".brand, .sidebar-nav a, .sidebar-new-entry, .sidebar-footer a")) {
   item.title = item.getAttribute("aria-label") || item.textContent.trim();
 }
 
@@ -82,7 +83,7 @@ feedbackForm.addEventListener("submit", async event => {
 
   const content = feedbackInput.value.trim();
   if (!content) {
-    feedbackError.textContent = "Please enter your feedback.";
+    showError("Please enter your feedback.", feedbackError);
     return;
   }
 
@@ -99,7 +100,7 @@ feedbackForm.addEventListener("submit", async event => {
     clearTimeout(noticeTimeout);
     noticeTimeout = setTimeout(() => { feedbackNotice.textContent = ""; }, 4000);
   } catch (error) {
-    feedbackError.textContent = error.message;
+    showError(error.message, feedbackError);
   } finally {
     feedbackSend.disabled = feedbackCancel.disabled = feedbackInput.disabled = false;
     feedbackSend.textContent = "Send Feedback";

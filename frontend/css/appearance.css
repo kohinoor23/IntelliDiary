@@ -1,8 +1,8 @@
 @media (prefers-reduced-motion: no-preference) {
   :is(
     .authentication-page header > *,
-    .auth-panel > :not(.social-login, .auth-form),
-    .social-login > *,
+    .auth-panel > :not(.social-signin, .auth-form),
+    .social-signin > *,
     .auth-form > *,
     .topbar .search,
     .user-controls > button,
@@ -31,13 +31,13 @@
     animation: page-item-appear 300ms ease-out backwards;
   }
 
-  :is(.social-login, .auth-form, .user-controls, .area-grid,
+  :is(.social-signin, .auth-form, .user-controls, .area-grid,
       .entry-table tbody, .entry-list, .entry-filters, .entry-actions, .items-filters,
       .items-list, .recall-suggestion-list) > :nth-child(2) {
     animation-delay: 60ms;
   }
 
-  :is(.social-login, .auth-form, .user-controls, .area-grid,
+  :is(.social-signin, .auth-form, .user-controls, .area-grid,
       .entry-table tbody, .entry-list, .entry-filters, .entry-actions, .items-filters,
       .items-list, .recall-suggestion-list) > :nth-child(n+3) {
     animation-delay: 120ms;

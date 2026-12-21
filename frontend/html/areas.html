@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <script src="/frontend/js/shared/require-session.js"></script>
+  <script src="/frontend/js/shared/theme.js"></script>
+  <script src="/frontend/js/shared/tutorial.js?v=save-dialog"></script>
+  <script type="module" src="/frontend/js/shared/profile.js?v=display-name"></script>
+  <script type="module" src="/frontend/js/shared/search-shortcut.js"></script>
+  <script type="module" src="/frontend/js/shared/sidebar.js?v=errors"></script>
+  <script type="module" src="/frontend/js/pages/areas.js?v=errors"></script>
+  <link rel="stylesheet" href="/frontend/css/dashboard.css?v=slider">
+  <link rel="icon" type="image/svg+xml" href="/frontend/icons/intellidiary-favicon.svg">
+  <title>Areas · IntelliDiary</title>
+</head>
+<body>
+  <div class="app-layout">
+    <aside class="sidebar">
+      <a class="brand" href="/dashboard" aria-label="IntelliDiary home">
+        <img src="/frontend/icons/intellidiary-favicon.svg" alt="">
+        <span>IntelliDiary</span>
+      </a>
+      <div class="sidebar-actions">
+        <a class="sidebar-new-entry" href="/entries/new"><img src="/frontend/icons/plus.svg" alt="">New Entry</a>
+      </div>
+      <nav class="sidebar-nav" aria-label="Dashboard">
+        <ul>
+          <li><a href="/dashboard"><img src="/frontend/icons/house.svg" alt="">Home</a></li>
+          <li><a href="/entries"><img src="/frontend/icons/file-text.svg" alt="">Entries</a></li>
+          <li>
+            <a href="/likes">
+              <img src="/frontend/icons/heart.svg" alt="">
+              Things You Liked
+            </a>
+          </li>
+          <li><a href="/ask"><img src="/frontend/icons/notebook-pen.svg" alt="">Ask Your Diary</a></li>
+          <li><a href="#"><img src="/frontend/icons/chart-no-axes-column-increasing.svg" alt="">Insights</a></li>
+        </ul>
+        <hr>
+        <ul>
+          <li><a href="/areas" aria-current="page"><img src="/frontend/icons/layers.svg" alt="">Areas</a></li>
+          <li><a href="#"><img src="/frontend/icons/layout-grid.svg" alt="">Templates</a></li>
+          <li><a href="#"><img src="/frontend/icons/notebook-pen.svg" alt="">Notes</a></li>
+          <li><a href="#"><img src="/frontend/icons/archive.svg" alt="">Archive</a></li>
+        </ul>
+      </nav>
+      <footer class="sidebar-footer">
+        <button type="button" class="sidebar-collapse" title="Collapse sidebar" aria-expanded="true" disabled><img src="/frontend/icons/panel-left.svg" alt=""><span>Collapse</span></button>
+        <a href="#"><img src="/frontend/icons/settings.svg" alt="">Settings</a>
+      </footer>
+    </aside>
+
+    <div class="main-layout">
+      <header class="topbar">
+        <form class="search" action="/entries" method="get" role="search">
+          <img src="/frontend/icons/search.svg" alt="">
+          <input type="search" name="q" placeholder="Search your entries..." aria-label="Search entries" required
+            pattern=".*\S.*">
+          <kbd>⌘ K</kbd>
+        </form>
+        <div class="user-controls">
+          <button type="button" class="theme-switch" role="switch" aria-label="Dark theme" aria-checked="false" data-theme-toggle>
+            <span aria-hidden="true">☀</span>
+            <span aria-hidden="true">☾</span>
+          </button>
+          <button type="button" class="icon-button tutorial-toggle" aria-label="Turn on tutorial mode" aria-pressed="false" data-tutorial-toggle>
+            <span aria-hidden="true">T</span>
+          </button>
+          <button type="button" class="profile-button" aria-label="User profile" data-profile-toggle>
+            <img src="/frontend/icons/circle-user-round.svg" alt="">
+          </button>
+        </div>
+      </header>
+      <main class="workspace areas-workspace">
+        <header class="workspace-header">
+          <h1>Areas</h1>
+          <p>Organize your entries around the things that matter to you.</p>
+        </header>
+        <section id="areas">
+          <div class="areas-heading">
+            <h2>Choose an area to write about</h2>
+            <button class="areas-manage" id="manage-areas" type="button" aria-pressed="false" disabled>Manage areas</button>
+          </div>
+          <p id="areas-instructions">Choose an area to browse its entries or start writing.</p>
+          <p id="areas-status" role="status">Loading areas…</p>
+          <ul class="area-grid" id="area-list"></ul>
+        </section>
+      </main>
+      <dialog class="feedback-dialog area-dialog" id="area-dialog" aria-labelledby="area-dialog-heading">
+        <h2 id="area-dialog-heading">Add area</h2>
+        <form class="feedback-form" id="area-form">
+          <label for="area-name">Name</label>
+          <input id="area-name" maxlength="80" required autofocus placeholder="e.g. Creativity">
+          <label for="area-description">Short description</label>
+          <textarea id="area-description" rows="3" maxlength="240" placeholder="What this area is about"></textarea>
+          <p id="area-error" class="feedback-error" role="alert"></p>
+          <div class="feedback-actions">
+            <button id="remove-area" class="area-remove" type="button" hidden>Remove</button>
+            <button id="cancel-area" type="button">Cancel</button>
+            <button id="save-area" type="submit">Save area</button>
+          </div>
+        </form>
+      </dialog>
+    </div>
+    
+  </div>
+</body>
+</html>

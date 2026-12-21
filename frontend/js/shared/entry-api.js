@@ -1,8 +1,8 @@
 export async function api(path, options = {}) {
   const token = localStorage.getItem("id_token");
   if (!token) {
-    window.location.replace("/frontend/html/authentication.html");
-    throw new Error("Sign in to continue.");
+    window.location.replace("/signin");
+    throw new Error("Signin to continue.");
   }
 
   const headers = { Authorization: `Bearer ${token}` };
@@ -22,6 +22,18 @@ export async function api(path, options = {}) {
 }
 
 export const entryTypeNames = { one_time: "One-time", recurring: "Recurring" };
+
+export function renderAreaTags(container, areaIds, areasById) {
+  container.replaceChildren();
+  for (const id of areaIds) {
+    const area = areasById.get(id);
+    if (!area) continue;
+    const tag = document.createElement("span");
+    tag.className = "area-tag";
+    tag.textContent = area.name;
+    container.append(tag);
+  }
+}
 
 export function formatEntryDate(value, includeTime = false) {
   if (!value) return "";

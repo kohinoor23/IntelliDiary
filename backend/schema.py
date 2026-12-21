@@ -7,13 +7,24 @@ EntryType = Literal["one_time", "recurring"]
 MessageRole = Literal["user", "assistant"]
 
 
+class Area(BaseModel):
+    """A personal label for organizing diary entries."""
+
+    id: int
+    name: str
+    description: str
+
+
 class Entry(BaseModel):
+    """A diary entry with optional personal area tags."""
+
     id: str | None = None
     user_id: str | None = None
     title: str = Field(..., min_length=1)
     content: str = ""
     entry_type: EntryType = "one_time"
     entry_date: date | None = None
+    area_ids: list[int] = Field(default_factory=list)
     created_at: datetime | None = None
     updated_at: datetime | None = None
 

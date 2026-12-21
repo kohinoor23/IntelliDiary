@@ -57,6 +57,7 @@ def edit_entry_for_user(
     content: str | None = None,
     entry_type: EntryType | None = None,
     entry_date: date | None | EllipsisType = ...,
+    area_ids: list[int] | None = None,
 ) -> Entry | None:
     with store._connect() as conn:
         # Serialize content comparison and vector replacement with other edits.
@@ -70,7 +71,7 @@ def edit_entry_for_user(
 
         store.edit_entry(
             user_id, entry_id, title=title, content=content, entry_type=entry_type,
-            entry_date=entry_date, connection=conn,
+            entry_date=entry_date, area_ids=area_ids, connection=conn,
         )
         if embedding is not None and not store.upsert_entry_embedding(
             user_id, entry_id, embedding, EMBEDDING_MODEL_NAME, connection=conn,

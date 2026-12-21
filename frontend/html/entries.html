@@ -4,79 +4,70 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Entries · IntelliDiary</title>
-  <script src="../js/shared/require-session.js"></script>
-  <script src="../js/shared/theme.js"></script>
-  <script src="../js/shared/tutorial.js"></script>
-  <script type="module" src="../js/shared/profile.js?v=display-name"></script>
-  <script type="module" src="../js/shared/search-shortcut.js"></script>
-  <script type="module" src="../js/shared/sidebar.js?v=feedback"></script>
-  <script type="module" src="../js/pages/entries.js"></script>
-  <link rel="stylesheet" href="../css/dashboard.css?v=tutorial">
-  <link rel="stylesheet" href="../css/entries.css">
+  <script src="/frontend/js/shared/require-session.js"></script>
+  <script src="/frontend/js/shared/theme.js"></script>
+  <script src="/frontend/js/shared/tutorial.js?v=save-dialog"></script>
+  <script type="module" src="/frontend/js/shared/profile.js?v=display-name"></script>
+  <script type="module" src="/frontend/js/shared/search-shortcut.js"></script>
+  <script type="module" src="/frontend/js/shared/sidebar.js?v=errors"></script>
+  <script type="module" src="/frontend/js/pages/entries.js?v=errors"></script>
+  <link rel="stylesheet" href="/frontend/css/dashboard.css?v=slider">
+  <link rel="stylesheet" href="/frontend/css/entries.css?v=areas">
 </head>
 <body class="entries-page">
   <div class="app-layout">
     <aside class="sidebar">
-      <a class="brand" href="dashboard.html" aria-label="IntelliDiary home">
-        <img src="../icons/intellidiary-favicon.svg" alt="">
+      <a class="brand" href="/dashboard" aria-label="IntelliDiary home">
+        <img src="/frontend/icons/intellidiary-favicon.svg" alt="">
         <span>IntelliDiary</span>
       </a>
       <div class="sidebar-actions">
-        <details class="sidebar-new-entry">
-          <summary><img src="../icons/plus.svg" alt="">New Entry</summary>
-          <div class="sidebar-entry-types">
-            <a href="new-entry.html?entry_type=one_time">One-time entry</a>
-            <a href="new-entry.html?entry_type=recurring">Recurring entry</a>
-          </div>
-        </details>
+        <a class="sidebar-new-entry" href="/entries/new"><img src="/frontend/icons/plus.svg" alt="">New Entry</a>
       </div>
       <nav class="sidebar-nav" aria-label="Dashboard">
         <ul>
-          <li><a href="dashboard.html"><img src="../icons/house.svg" alt="">Home</a></li>
-          <li><a href="entries.html" aria-current="page"><img src="../icons/file-text.svg" alt="">Entries</a></li>
+          <li><a href="/dashboard"><img src="/frontend/icons/house.svg" alt="">Home</a></li>
+          <li><a href="/entries" aria-current="page"><img src="/frontend/icons/file-text.svg" alt="">Entries</a></li>
           <li>
-            <a href="items.html">
-              <img src="../icons/heart.svg" alt="">
+            <a href="/likes">
+              <img src="/frontend/icons/heart.svg" alt="">
               Things You Liked
             </a>
           </li>
-          <li><a href="ask.html"><img src="../icons/notebook-pen.svg" alt="">Ask Your Diary</a></li>
-          <li><a href="#"><img src="../icons/chart-no-axes-column-increasing.svg" alt="">Insights</a></li>
-          <li><a href="#"><img src="../icons/search.svg" alt="">Search</a></li>
+          <li><a href="/ask"><img src="/frontend/icons/notebook-pen.svg" alt="">Ask Your Diary</a></li>
+          <li><a href="#"><img src="/frontend/icons/chart-no-axes-column-increasing.svg" alt="">Insights</a></li>
         </ul>
         <hr>
         <ul>
-          <li><a href="#"><img src="../icons/layers.svg" alt="">Areas</a></li>
-          <li><a href="#"><img src="../icons/layout-grid.svg" alt="">Templates</a></li>
-          <li><a href="#"><img src="../icons/notebook-pen.svg" alt="">Notes</a></li>
-          <li><a href="#"><img src="../icons/archive.svg" alt="">Archive</a></li>
+          <li><a href="/areas"><img src="/frontend/icons/layers.svg" alt="">Areas</a></li>
+          <li><a href="#"><img src="/frontend/icons/layout-grid.svg" alt="">Templates</a></li>
+          <li><a href="#"><img src="/frontend/icons/notebook-pen.svg" alt="">Notes</a></li>
+          <li><a href="#"><img src="/frontend/icons/archive.svg" alt="">Archive</a></li>
         </ul>
       </nav>
       <footer class="sidebar-footer">
-        <button type="button" class="sidebar-collapse" title="Collapse sidebar" aria-expanded="true" disabled><img src="../icons/panel-left.svg" alt=""><span>Collapse</span></button>
-        <a href="#"><img src="../icons/settings.svg" alt="">Settings</a>
+        <button type="button" class="sidebar-collapse" title="Collapse sidebar" aria-expanded="true" disabled><img src="/frontend/icons/panel-left.svg" alt=""><span>Collapse</span></button>
+        <a href="#"><img src="/frontend/icons/settings.svg" alt="">Settings</a>
       </footer>
     </aside>
 
     <div class="main-layout">
       <header class="topbar">
-        <form class="search" action="/frontend/html/entries.html" method="get" role="search">
-          <img src="../icons/search.svg" alt="">
+        <form class="search" action="/entries" method="get" role="search">
+          <img src="/frontend/icons/search.svg" alt="">
           <input type="search" name="q" placeholder="Search your entries..." aria-label="Search entries" required pattern=".*\S.*">
           <kbd>⌘ K</kbd>
         </form>
         <div class="user-controls">
-          <button type="button" class="icon-button" aria-label="Toggle theme" aria-pressed="false" data-theme-toggle>
-            <img src="../icons/sun.svg" alt="">
+          <button type="button" class="theme-switch" role="switch" aria-label="Dark theme" aria-checked="false" data-theme-toggle>
+            <span aria-hidden="true">☀</span>
+            <span aria-hidden="true">☾</span>
           </button>
           <button type="button" class="icon-button tutorial-toggle" aria-label="Turn on tutorial mode" aria-pressed="false" data-tutorial-toggle>
             <span aria-hidden="true">T</span>
           </button>
-          <button class="icon-button" aria-label="Notifications">
-            <img src="../icons/bell.svg" alt="">
-          </button>
           <button type="button" class="profile-button" aria-label="User profile" data-profile-toggle>
-            <img src="../icons/circle-user-round.svg" alt="">
+            <img src="/frontend/icons/circle-user-round.svg" alt="">
           </button>
         </div>
       </header>
@@ -85,7 +76,7 @@
           <header class="entries-heading">
             <div>
               <h1 id="entries-heading">All entries</h1>
-              <p>A long-form space for ideas, learning and evolving thoughts.</p>
+              <p id="entries-description">A long-form space for ideas, learning and evolving thoughts.</p>
             </div>
           </header>
           <div id="entry-filters" class="entry-filters" role="group" aria-label="Filter entries">
@@ -93,9 +84,15 @@
             <button type="button" data-filter="one_time" aria-pressed="false">One-time</button>
             <button type="button" data-filter="recurring" aria-pressed="false">Recurring</button>
           </div>
+          <div class="entries-area-filter">
+            <label for="area-filter">Area</label>
+            <select id="area-filter" disabled><option value="">All areas</option></select>
+            <a id="write-area-entry" href="/entries/new" hidden>Write in this area</a>
+          </div>
+          <p id="area-filter-status" role="status"></p>
           <div id="entry-search-summary" class="entry-search-summary" hidden>
             <p id="entry-search-query"></p>
-            <a href="entries.html">Clear search</a>
+            <a href="/entries" id="clear-entry-search">Clear search</a>
           </div>
           <p id="entry-list-status" role="status">Loading entries…</p>
           <div id="entry-list" class="entry-list"></div>
@@ -121,6 +118,7 @@
               </div>
             </header>
             <h2 id="record-title"></h2>
+            <div class="entry-area-tags" id="record-areas" aria-label="Areas"></div>
             <p id="record-dates" class="entry-meta"></p>
             <div id="record-content" class="record-content"></div>
           </article>
