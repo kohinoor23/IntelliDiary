@@ -277,13 +277,14 @@ class DiaryStore:
         return Feedback(**row)
 
     def save_email_verification(
-        self, conn: psycopg.Connection[DictRow], user_id: int, otp_hash: str
+        self, conn: psycopg.Connection[DictRow], user_id: int, otp_hash: str,
+        google_subject: str | None = None,
     ) -> str:
         """Save a new code for an unverified user when the cooldown allows it."""
         user = conn.execute(
-            "SELECT email_verified FROM users WHERE id = %s FOR UPDATE", (user_id,)
+            "SELECT email_verified, google_subject FROM users WHERE id = %s FOR UPDATE", (user_id,)
         ).fetchone()
-        if user is None or user["email_verified"]:
+        if user is None or (user["email_verified"] and not google_subject) or (google_subject and user["google_subject"] not in (None, google_subject)):
             return "unavailable"
 
         row = conn.execute(
@@ -303,14 +304,17 @@ class DiaryStore:
         ).fetchone()
         return "saved" if row is not None else "cooldown"
 
-    def verify_email_otp(self, user_id: int, otp: str) -> str:
+    def verify_email_otp(self, user_id: int, otp: str, google_subject: str | None = None,
+                         session_version: int | None = None) -> str:
         """Commit a failed attempt or consume the code and verify the email atomically."""
         with self._connect() as conn:
             # Resends and verification both lock the user before touching the code.
             user = conn.execute(
-                "SELECT email_verified FROM users WHERE id = %s FOR UPDATE", (user_id,)
+                "SELECT email_verified, google_subject, session_version FROM users WHERE id = %s FOR UPDATE", (user_id,)
             ).fetchone()
-            if user is None or user["email_verified"]:
+            if user is None or (user["email_verified"] and not google_subject):
+                return "unavailable"
+            if google_subject and (user["google_subject"] not in (None, google_subject) or user["session_version"] != session_version):
                 return "unavailable"
 
             row = conn.execute(
@@ -324,14 +328,14 @@ class DiaryStore:
                 return "expired"
             if row["attempts"] >= OTP_MAX_ATTEMPTS:
                 return "locked"
-            if not verify_otp(user_id, otp, row["otp_hash"]):
+            if not verify_otp(user_id, otp if not google_subject else f"{google_subject}:{otp}", row["otp_hash"]):
                 conn.execute(
                     "UPDATE email_verifications SET attempts = attempts + 1 WHERE user_id = %s",
                     (user_id,),
                 )
                 return "locked" if row["attempts"] + 1 == OTP_MAX_ATTEMPTS else "invalid"
 
-            conn.execute("UPDATE users SET email_verified = TRUE WHERE id = %s", (user_id,))
+            conn.execute("UPDATE users SET email_verified = TRUE, google_subject = COALESCE(google_subject, %s) WHERE id = %s", (google_subject, user_id))
             conn.execute("DELETE FROM email_verifications WHERE user_id = %s", (user_id,))
             return "verified"
 

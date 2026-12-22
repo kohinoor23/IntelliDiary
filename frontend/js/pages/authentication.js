@@ -26,6 +26,7 @@ import { setupPasswordToggles } from "../shared/auth-controls.js";
   const authForm = document.getElementById("auth-form");
   const footerPrompt = document.getElementById('auth-footer-prompt');
   let signupMode = false;
+  let googleLinkToken = null;
   setupPasswordToggles(authForm);
 
   function saveSession(data) {
@@ -62,6 +63,7 @@ import { setupPasswordToggles } from "../shared/auth-controls.js";
   async function authenticate(action) {
     if (signInButton.disabled) return;
     const credentials = { email: emailInput.value.trim(), password: passwordInput.value };
+    if (googleLinkToken) credentials.google_link_token = googleLinkToken;
     if (action === "signup") {
       const firstName = firstNameInput.value.trim();
       const lastName = lastNameInput.value.trim();
@@ -113,6 +115,19 @@ import { setupPasswordToggles } from "../shared/auth-controls.js";
       const response = await fetch("/api/auth/google/complete", { method: "POST" });
       const data = await response.json();
       if (!response.ok) throw new Error(data.detail || "Could not complete Google signin.");
+      if (data.google_link_token) {
+        googleLinkToken = data.google_link_token;
+        setSignupMode(false);
+        emailInput.value = data.email;
+        emailInput.readOnly = true;
+        signupButton.hidden = true;
+        forgotPasswordLink.hidden = true;
+        heading.textContent = "Link your Google account";
+        subtitle.textContent = "Enter your existing password, then verify your email to link Google.";
+        signInButton.textContent = "Continue";
+        passwordInput.focus();
+        return;
+      }
       finishSignIn(data);
     } catch (error) {
       showError(error.message, status);

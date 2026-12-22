@@ -56,6 +56,7 @@ def get_or_create_google_user(
     email: str,
     *,
     allow_create: bool = True,
+    trusted_email: bool = False,
     first_name: str | None = None,
     last_name: str | None = None,
 ) -> tuple[int, str] | None:
@@ -76,6 +77,19 @@ def get_or_create_google_user(
                 (first_name, last_name, row["id"]),
             )
         return row["id"], row["email"]
+
+    if trusted_email:
+        row = conn.execute(
+            """
+            UPDATE users SET google_subject = %s
+            WHERE email = %s AND email_verified AND password_hash IS NOT NULL
+                AND google_subject IS NULL
+            RETURNING id, email
+            """,
+            (subject, email),
+        ).fetchone()
+        if row is not None:
+            return row["id"], row["email"]
 
     if not allow_create:
         return None

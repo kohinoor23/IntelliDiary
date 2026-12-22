@@ -73,6 +73,7 @@ GOOGLE_HANDOFF_PATH = "/api/auth/google/complete"
 GOOGLE_HANDOFF_COOKIE = "intellidiary_google_handoff"
 GOOGLE_HANDOFF_TTL = 60
 google_handoff = URLSafeTimedSerializer(AUTH_SECRET, salt="google-sign-in-handoff")
+google_link = URLSafeTimedSerializer(AUTH_SECRET, salt="google-account-link")
 TOKEN_TTL_SECONDS = 60 * 60 * 24 * 7
 FRONTEND_DIR = Path(__file__).resolve().parents[1] / "frontend"
 logger = logging.getLogger(__name__)
@@ -187,6 +188,7 @@ class AuthRequest(BaseModel):
 
     email: str = Field(..., min_length=3)
     password: str = Field(..., min_length=6)
+    google_link_token: str | None = None
 
 
 class SignupRequest(AuthRequest):
@@ -358,12 +360,25 @@ def _password_account(req: AuthRequest) -> DictRow:
     return row
 
 
-def _send_email_otp(conn: Connection[DictRow], user_id: int, email: str) -> None:
+def _link_subject(req: AuthRequest, row: DictRow) -> str | None:
+    """Validate the pending Google identity against the password account."""
+    if not req.google_link_token:
+        return None
+    try:
+        user_id, email, version, subject = google_link.loads(req.google_link_token, max_age=600)
+    except (BadData, ValueError) as exc:
+        raise HTTPException(status_code=401, detail="Google linking expired. Start again.") from exc
+    if (user_id, email, version) != (row["id"], row["email"], row["session_version"]):
+        raise HTTPException(status_code=401, detail="Google linking expired. Start again.")
+    return subject
+
+
+def _send_email_otp(conn: Connection[DictRow], user_id: int, email: str, subject: str | None = None) -> None:
     """Save and send a code, rolling back the caller's transaction on failure."""
     otp = generate_otp()
     try:
-        otp_hash = hash_otp(user_id, otp)
-        result = store.save_email_verification(conn, user_id, otp_hash)
+        otp_hash = hash_otp(user_id, f"{subject}:{otp}" if subject else otp)
+        result = store.save_email_verification(conn, user_id, otp_hash, subject)
         if result == "cooldown":
             raise HTTPException(status_code=429, detail="Wait 60 seconds between verification emails")
         if result == "unavailable":
@@ -378,8 +393,11 @@ def _send_email_otp(conn: Connection[DictRow], user_id: int, email: str) -> None
 def verify_email(req: VerifyEmailRequest) -> dict[str, Any]:
     """Verify an email code and issue a token after the transaction commits."""
     row = _password_account(req)
+    subject = _link_subject(req, row)
     try:
-        result = store.verify_email_otp(row["id"], req.otp)
+        result = store.verify_email_otp(row["id"], req.otp, subject, row["session_version"])
+    except UniqueViolation as exc:
+        raise HTTPException(status_code=409, detail="Google identity is already linked to another account") from exc
     except RuntimeError as exc:
         logger.error("Unable to check an email verification code")
         raise HTTPException(status_code=503, detail="Email verification is temporarily unavailable") from exc
@@ -399,8 +417,9 @@ def verify_email(req: VerifyEmailRequest) -> dict[str, Any]:
 def resend_verification(req: AuthRequest) -> dict[str, bool]:
     """Send a replacement verification code after the resend cooldown."""
     row = _password_account(req)
+    subject = _link_subject(req, row)
     with store._connect() as conn:
-        _send_email_otp(conn, row["id"], row["email"])
+        _send_email_otp(conn, row["id"], row["email"], subject)
     return {"verification_required": True}
 
 
@@ -408,7 +427,7 @@ def resend_verification(req: AuthRequest) -> dict[str, bool]:
 def signin(req: AuthRequest) -> dict[str, Any]:
     """Issue a token for a verified password account."""
     row = _password_account(req)
-    if not row["email_verified"]:
+    if _link_subject(req, row) or not row["email_verified"]:
         raise HTTPException(status_code=403, detail="Email verification required")
     return _account_session(row)
 
@@ -515,15 +534,23 @@ async def google_signin(request: Request) -> RedirectResponse:
 
 
 def _resolve_google_user(
-    subject: str, email: str, allow_create: bool, first_name: str | None, last_name: str | None
-) -> tuple[int, str, int] | None:
+    subject: str, email: str, allow_create: bool, first_name: str | None, last_name: str | None,
+    trusted_email: bool,
+) -> tuple | None:
     """Resolve the Google account and bind the handoff to its session version."""
     with store._connect() as conn:
         account = get_or_create_google_user(
-            conn, subject, email, allow_create=allow_create, first_name=first_name, last_name=last_name
+            conn, subject, email, allow_create=allow_create, first_name=first_name, last_name=last_name,
+            trusted_email=trusted_email,
         )
         if account is None:
-            return None
+            row = conn.execute(
+                "SELECT id, email, session_version FROM users WHERE email = %s AND password_hash IS NOT NULL AND google_subject IS NULL",
+                (email,),
+            ).fetchone()
+            if row is None:
+                return None
+            return (row["id"], row["email"], row["session_version"], subject)
         user_id, account_email = account
         row = conn.execute(
             "SELECT session_version FROM users WHERE id = %s", (user_id,)
@@ -553,6 +580,7 @@ async def google_callback(request: Request) -> RedirectResponse:
             claims_options={
                 "iss": {"essential": True, "value": "https://accounts.google.com"},
                 "aud": {"essential": True, "value": google.client_id},
+                "exp": {"essential": True},
             },
         )
     except (OAuthError, JoseError):
@@ -573,9 +601,13 @@ async def google_callback(request: Request) -> RedirectResponse:
     email = email.strip().lower()
     allow_create = _registration_allowed(email)
     first_name, last_name = google_names(userinfo)
-    account = await run_in_threadpool(
-        _resolve_google_user, subject, email, allow_create, first_name, last_name
-    )
+    trusted_email = email.endswith("@gmail.com") or bool(userinfo.get("hd"))
+    try:
+        account = await run_in_threadpool(
+            _resolve_google_user, subject, email, allow_create, first_name, last_name, trusted_email
+        )
+    except UniqueViolation:
+        return _google_auth_redirect("email_in_use")
     if account is None:
         return _google_auth_redirect("email_in_use" if allow_create else "invite_only")
 
@@ -604,7 +636,6 @@ def complete_google_signin(request: Request, response: Response) -> dict[str, An
     except (BadData, ValueError) as exc:
         raise HTTPException(status_code=401, detail="Google signin expired. Start again.") from exc
 
-    _require_verified_session(user_id, email, session_version)
     response.delete_cookie(
         GOOGLE_HANDOFF_COOKIE,
         path=GOOGLE_HANDOFF_PATH,
@@ -613,6 +644,9 @@ def complete_google_signin(request: Request, response: Response) -> dict[str, An
         samesite="strict",
     )
     response.headers["Cache-Control"] = "no-store"
+    if len(versions) == 2:
+        return {"email": email, "google_link_token": google_link.dumps((user_id, email, session_version, versions[1]))}
+    _require_verified_session(user_id, email, session_version)
     profile = _user_profile(user_id)
     payload = {
         "token": _create_token(user_id, email, session_version),
