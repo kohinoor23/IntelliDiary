@@ -46,10 +46,11 @@ from backend.service import (
     create_entry_for_user,
     edit_entry_for_user,
     extract_entry_for_user,
+    finalize_draft_for_user,
     hybrid_search_entries_with_scores_for_user,
     send_message_for_user,
 )
-from backend.store import DiaryStore, InvalidAreaError
+from backend.store import DiaryStore, EntryNotFoundError, InvalidAreaError
 
 load_dotenv()
 INVITE_ONLY = os.getenv("INVITE_ONLY", "true").lower() == "true"
@@ -267,6 +268,18 @@ class EditEntryRequest(BaseModel):
         if value is None:
             raise ValueError("Field cannot be null")
         return value
+
+
+class CreateDraftRequest(CreateEntryRequest):
+    """Fields for creating an incomplete diary entry."""
+
+    title: str = ""
+
+
+class EditDraftRequest(EditEntryRequest):
+    """Optional updates to an incomplete diary entry."""
+
+    title: str | None = None
 
 
 class AreaRequest(BaseModel):
@@ -616,14 +629,17 @@ def extract_and_save(
     req: ExtractEntryRequest, user: dict[str, Any] = Depends(get_current_user)
 ) -> dict[str, Any]:
     """Extract and save liked items from the user's diary entry."""
-    return extract_entry_for_user(
-        store=store,
-        extractor=extractor,
-        user_id=int(user["uid"]),
-        entry_id=req.entry_id,
-        text=req.text,
-        entry_date=req.entry_date,
-    )
+    try:
+        return extract_entry_for_user(
+            store=store,
+            extractor=extractor,
+            user_id=int(user["uid"]),
+            entry_id=req.entry_id,
+            text=req.text,
+            entry_date=req.entry_date,
+        )
+    except EntryNotFoundError:
+        raise HTTPException(status_code=404, detail="Entry not found") from None
 
 
 def _get_entry_or_404(user_id: int, entry_id: str) -> Entry:
@@ -769,6 +785,84 @@ def delete_entry(entry_id: str, user: dict[str, Any] = Depends(get_current_user)
     if not store.delete_entry(int(user["uid"]), entry_id):
         raise HTTPException(status_code=404, detail="Entry not found")
     return Response(status_code=204)
+
+
+@app.post("/api/drafts", status_code=201, tags=["Drafts"])
+def create_draft(req: CreateDraftRequest, user: dict[str, Any] = Depends(get_current_user)) -> Entry:
+    """Create an owned draft without AI processing."""
+    user_id = int(user["uid"])
+    try:
+        with store._connect() as conn:
+            entry_id = store.create_draft(user_id, Entry(**req.model_dump()), connection=conn)
+            return store.get_draft(user_id, entry_id, connection=conn)
+    except InvalidAreaError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+    except DatabaseError as exc:
+        logger.error("Draft creation failed (%s)", type(exc).__name__)
+        raise HTTPException(status_code=503, detail="Could not save draft. Please try again.") from None
+
+
+@app.get("/api/drafts", tags=["Drafts"])
+def list_drafts(user: dict[str, Any] = Depends(get_current_user)) -> list[Entry]:
+    """List drafts owned by the authenticated user."""
+    return store.list_drafts(int(user["uid"]))
+
+
+@app.get("/api/drafts/{entry_id}", tags=["Drafts"])
+def get_draft(entry_id: str, user: dict[str, Any] = Depends(get_current_user)) -> Entry:
+    """Retrieve an owned draft."""
+    draft = store.get_draft(int(user["uid"]), entry_id)
+    if draft is None:
+        raise HTTPException(status_code=404, detail="Draft not found")
+    return draft
+
+
+@app.patch("/api/drafts/{entry_id}", tags=["Drafts"])
+def update_draft(entry_id: str, req: EditDraftRequest, user: dict[str, Any] = Depends(get_current_user)) -> Entry:
+    """Apply supplied fields to an owned draft."""
+    user_id = int(user["uid"])
+    try:
+        with store._connect() as conn:
+            draft = store.get_draft(user_id, entry_id, connection=conn, for_update=True)
+            if draft is None:
+                raise HTTPException(status_code=404, detail="Draft not found")
+            changes = req.model_dump(exclude_unset=True)
+            if not changes:
+                return draft
+            store.update_draft(user_id, entry_id, draft.model_copy(update=changes), connection=conn)
+            return store.get_draft(user_id, entry_id, connection=conn)
+    except InvalidAreaError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+    except DatabaseError as exc:
+        logger.error("Draft update failed (%s)", type(exc).__name__)
+        raise HTTPException(status_code=503, detail="Could not save draft. Please try again.") from None
+
+
+@app.delete("/api/drafts/{entry_id}", status_code=204, tags=["Drafts"])
+def delete_draft(entry_id: str, user: dict[str, Any] = Depends(get_current_user)) -> Response:
+    """Delete an owned draft."""
+    if not store.delete_draft(int(user["uid"]), entry_id):
+        raise HTTPException(status_code=404, detail="Draft not found")
+    return Response(status_code=204)
+
+
+@app.post("/api/drafts/{entry_id}/finalize", tags=["Drafts"])
+def finalize_draft(entry_id: str, user: dict[str, Any] = Depends(get_current_user)) -> Entry:
+    """Convert an owned draft into a saved entry."""
+    user_id = int(user["uid"])
+    try:
+        draft = store.get_draft(user_id, entry_id)
+        if draft is None:
+            raise HTTPException(status_code=404, detail="Draft not found")
+        if not draft.title.strip():
+            raise HTTPException(status_code=422, detail="Title is required to save an entry")
+        entry = finalize_draft_for_user(store, user_id, entry_id)
+        if entry is None:
+            raise HTTPException(status_code=404, detail="Draft not found")
+        return entry
+    except (EntryEmbeddingError, DatabaseError) as exc:
+        logger.error("Draft finalization failed (%s)", type(exc).__name__)
+        raise HTTPException(status_code=503, detail="Could not save entry. Please try again.") from None
 
 
 def _get_conversation_or_404(user_id: int, conversation_id: str) -> Conversation:

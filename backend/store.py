@@ -47,6 +47,10 @@ class InvalidAreaError(ValueError):
     """An entry references an area unavailable to its owner."""
 
 
+class EntryNotFoundError(ValueError):
+    """A saved entry is unavailable to its owner."""
+
+
 class DiaryStore:
     def __init__(self, database_url: str | None = None) -> None:
         if database_url is None:
@@ -143,11 +147,17 @@ class DiaryStore:
                     content TEXT NOT NULL DEFAULT '',
                     entry_type TEXT NOT NULL DEFAULT 'one_time'
                         CHECK (entry_type IN ('one_time', 'recurring')),
+                    status TEXT NOT NULL DEFAULT 'saved'
+                        CHECK (status IN ('draft', 'saved')),
                     entry_date DATE,
                     created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
                     updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
                     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
                 );
+
+                ALTER TABLE entries
+                ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT 'saved'
+                    CHECK (status IN ('draft', 'saved'));
 
                 ALTER TABLE users ADD COLUMN IF NOT EXISTS areas_initialized BOOLEAN NOT NULL DEFAULT FALSE;
                 CREATE TABLE IF NOT EXISTS areas (
@@ -588,7 +598,7 @@ class DiaryStore:
     ) -> Entry | None:
         query = """
             SELECT *, ARRAY(SELECT area_id FROM entry_areas WHERE entry_id = entries.id ORDER BY area_id) AS area_ids
-            FROM entries WHERE id = %s AND user_id = %s
+            FROM entries WHERE id = %s AND user_id = %s AND status = 'saved'
         """
         if for_update:
             query += " FOR UPDATE"
@@ -609,7 +619,7 @@ class DiaryStore:
                 """
                 SELECT *, ARRAY(SELECT area_id FROM entry_areas WHERE entry_id = entries.id ORDER BY area_id) AS area_ids
                 FROM entries
-                WHERE user_id = %s AND (%s::text IS NULL OR entry_type = %s)
+                WHERE user_id = %s AND status = 'saved' AND (%s::text IS NULL OR entry_type = %s)
                     AND (%s::bigint IS NULL OR EXISTS (
                         SELECT 1 FROM entry_areas WHERE entry_id = entries.id AND area_id = %s
                     ))
@@ -624,7 +634,7 @@ class DiaryStore:
         """Check whether the user owns any entries."""
         with self._connect() as conn:
             return conn.execute(
-                "SELECT EXISTS(SELECT 1 FROM entries WHERE user_id = %s) AS present",
+                "SELECT EXISTS(SELECT 1 FROM entries WHERE user_id = %s AND status = 'saved') AS present",
                 (user_id,),
             ).fetchone()["present"]
 
@@ -654,7 +664,7 @@ class DiaryStore:
         with (nullcontext(connection) if connection is not None else self._connect()) as conn:
             if not changes and area_ids is None:
                 return conn.execute(
-                    "SELECT 1 FROM entries WHERE id = %s AND user_id = %s",
+                    "SELECT 1 FROM entries WHERE id = %s AND user_id = %s AND status = 'saved'",
                     (entry_id, user_id),
                 ).fetchone() is not None
 
@@ -663,7 +673,7 @@ class DiaryStore:
             cursor = conn.execute(
                 sql.SQL("""
                     UPDATE entries SET {}
-                    WHERE id = %s AND user_id = %s
+                    WHERE id = %s AND user_id = %s AND status = 'saved'
                 """).format(sql.SQL(", ").join(assignments)),
                 (*changes.values(), entry_id, user_id),
             )
@@ -674,10 +684,99 @@ class DiaryStore:
     def delete_entry(self, user_id: int, entry_id: str) -> bool:
         with self._connect() as conn:
             cursor = conn.execute(
-                "DELETE FROM entries WHERE id = %s AND user_id = %s",
+                "DELETE FROM entries WHERE id = %s AND user_id = %s AND status = 'saved'",
                 (entry_id, user_id),
             )
             return cursor.rowcount == 1
+
+    def create_draft(
+        self, user_id: int, entry: Entry, *, connection: psycopg.Connection[DictRow] | None = None,
+    ) -> str:
+        """Create an incomplete entry and return its ID."""
+        entry_id = str(uuid4())
+        with (nullcontext(connection) if connection is not None else self._connect()) as conn:
+            conn.execute(
+                """
+                INSERT INTO entries (id, user_id, title, content, entry_type, entry_date, status)
+                VALUES (%s, %s, %s, %s, %s, %s, 'draft')
+                """,
+                (entry_id, user_id, entry.title, entry.content, entry.entry_type, entry.entry_date),
+            )
+            if entry.area_ids:
+                self.set_entry_areas(conn, user_id, entry_id, entry.area_ids)
+        return entry_id
+
+    def get_draft(
+        self, user_id: int, entry_id: str, *,
+        connection: psycopg.Connection[DictRow] | None = None, for_update: bool = False,
+    ) -> Entry | None:
+        """Return an owned draft, optionally locked in the current transaction."""
+        query = """
+            SELECT *, ARRAY(SELECT area_id FROM entry_areas WHERE entry_id = entries.id ORDER BY area_id) AS area_ids
+            FROM entries WHERE id = %s AND user_id = %s AND status = 'draft'
+        """
+        if for_update:
+            query += " FOR UPDATE"
+        with (nullcontext(connection) if connection is not None else self._connect()) as conn:
+            row = conn.execute(query, (entry_id, user_id)).fetchone()
+        if row is None:
+            return None
+        return Entry(**(dict(row) | {"user_id": str(row["user_id"])}))
+
+    def list_drafts(
+        self, user_id: int, *, connection: psycopg.Connection[DictRow] | None = None,
+    ) -> list[Entry]:
+        """List owned drafts by most recent update."""
+        with (nullcontext(connection) if connection is not None else self._connect()) as conn:
+            rows = conn.execute(
+                """
+                SELECT *, ARRAY(SELECT area_id FROM entry_areas WHERE entry_id = entries.id ORDER BY area_id) AS area_ids
+                FROM entries WHERE user_id = %s AND status = 'draft'
+                ORDER BY updated_at DESC, created_at DESC, id DESC
+                """,
+                (user_id,),
+            ).fetchall()
+        return [Entry(**(dict(row) | {"user_id": str(row["user_id"])})) for row in rows]
+
+    def update_draft(
+        self, user_id: int, entry_id: str, entry: Entry, *,
+        connection: psycopg.Connection[DictRow] | None = None,
+    ) -> bool:
+        """Replace the fields and areas of an owned draft."""
+        with (nullcontext(connection) if connection is not None else self._connect()) as conn:
+            cursor = conn.execute(
+                """
+                UPDATE entries SET title = %s, content = %s, entry_type = %s,
+                    entry_date = %s, updated_at = clock_timestamp()
+                WHERE id = %s AND user_id = %s AND status = 'draft'
+                """,
+                (entry.title, entry.content, entry.entry_type, entry.entry_date, entry_id, user_id),
+            )
+            if cursor.rowcount == 1:
+                self.set_entry_areas(conn, user_id, entry_id, entry.area_ids)
+            return cursor.rowcount == 1
+
+    def delete_draft(self, user_id: int, entry_id: str) -> bool:
+        """Delete an owned draft."""
+        with self._connect() as conn:
+            return conn.execute(
+                "DELETE FROM entries WHERE id = %s AND user_id = %s AND status = 'draft'",
+                (entry_id, user_id),
+            ).rowcount == 1
+
+    def finalize_draft(
+        self, user_id: int, entry_id: str, *,
+        connection: psycopg.Connection[DictRow] | None = None,
+    ) -> bool:
+        """Transition an owned draft to a saved entry."""
+        with (nullcontext(connection) if connection is not None else self._connect()) as conn:
+            return conn.execute(
+                """
+                UPDATE entries SET status = 'saved', updated_at = clock_timestamp()
+                WHERE id = %s AND user_id = %s AND status = 'draft'
+                """,
+                (entry_id, user_id),
+            ).rowcount == 1
 
     def create_conversation(
         self, user_id: int, title: str, *, connection: psycopg.Connection[DictRow] | None = None
@@ -845,7 +944,8 @@ class DiaryStore:
             cursor = conn.execute(
                 """
                 INSERT INTO entry_embeddings (entry_id, embedding, model_name, document_version)
-                SELECT id, %s, %s, %s FROM entries WHERE id = %s AND user_id = %s
+                SELECT id, %s, %s, %s FROM entries
+                WHERE id = %s AND user_id = %s AND status = 'saved'
                 ON CONFLICT (entry_id) DO UPDATE
                 SET embedding = EXCLUDED.embedding,
                     model_name = EXCLUDED.model_name,
@@ -889,7 +989,7 @@ class DiaryStore:
                         1 - (embedded.embedding <=> %s) AS similarity
                     FROM entry_embeddings AS embedded
                     JOIN entries AS entry ON entry.id = embedded.entry_id
-                    WHERE entry.user_id = %s AND embedded.model_name = %s
+                    WHERE entry.user_id = %s AND entry.status = 'saved' AND embedded.model_name = %s
                 ) AS matches
                 WHERE similarity >= %s
                 ORDER BY similarity DESC, id ASC
@@ -949,6 +1049,8 @@ class DiaryStore:
         with self._connect() as conn:
             # Serialize this user's mention check and item merge in one transaction.
             conn.execute("SELECT pg_advisory_xact_lock(%s::bigint)", (user_id,))
+            if self.get_entry(user_id, entry_id, connection=conn, for_update=True) is None:
+                raise EntryNotFoundError("Entry not found.")
             existing_mention = conn.execute(
                 """
                 SELECT id FROM item_mentions

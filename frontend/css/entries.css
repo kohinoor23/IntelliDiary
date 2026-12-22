@@ -229,6 +229,29 @@
   gap: 9px;
 }
 
+.entries-workspace.drafts-workspace {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.drafts-workspace .entry-list {
+  margin-top: 24px;
+}
+
+.draft-list-row {
+  position: relative;
+}
+
+.drafts-workspace .draft-list-row .entry-list-card {
+  grid-template-columns: auto minmax(0, 1fr);
+  padding-right: 66px;
+}
+
+.draft-list-row > .entries-menu {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+}
+
 .entries-workspace .entry-list-card {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;

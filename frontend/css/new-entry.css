@@ -119,6 +119,16 @@
   color: #fffdf7;
   font-size: var(--font-body);
   font-weight: 600;
+  white-space: nowrap;
+}
+
+.entry-canvas .entry-save-draft {
+  background: var(--editor-fill);
+  color: var(--editor-green);
+}
+
+.entry-canvas .entry-save-draft:hover {
+  background: var(--accent-soft);
 }
 
 .entry-edit-cancel {
@@ -249,7 +259,7 @@
   min-height: 280px;
   padding-top: 14px;
   resize: none;
-  font-size: var(--font-entry);
+  font-size: 20px;
   line-height: 1.35;
 }
 
@@ -378,5 +388,16 @@
   .entry-actions,
   .entry-tools {
     gap: 6px;
+  }
+}
+
+@media (max-width: 480px) {
+  .entry-actions {
+    flex: 1 0 100%;
+    justify-content: flex-end;
+  }
+
+  .entry-canvas .entry-save {
+    padding-inline: 14px;
   }
 }

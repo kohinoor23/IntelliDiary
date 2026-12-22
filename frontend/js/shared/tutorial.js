@@ -59,7 +59,7 @@
     Areas: "Manage your personal areas and browse tagged entries.",
     Templates: menAtWork,
     Notes: menAtWork,
-    Archive: menAtWork,
+    Drafts: "Open your unfinished diary entries.",
     Settings: "Open settings to change tutorial mode."
   };
 

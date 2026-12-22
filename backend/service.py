@@ -20,7 +20,7 @@ from backend.ai.rank_fusion import reciprocal_rank_fusion
 from backend.ai.reranker import rerank_entries
 from backend.schema import Entry, EntryType, Message
 from backend.ai.semantic_search import EMBEDDING_MODEL_NAME, get_semantic_search
-from backend.store import EMBEDDING_DIMENSIONS, DiaryStore
+from backend.store import EMBEDDING_DIMENSIONS, DiaryStore, EntryNotFoundError
 
 logger = logging.getLogger(__name__)
 
@@ -53,6 +53,20 @@ def create_entry_for_user(
         if saved_entry is None:
             raise EntryEmbeddingError("Could not retrieve the saved entry.")
         return saved_entry
+
+
+def finalize_draft_for_user(store: DiaryStore, user_id: int, entry_id: str) -> Entry | None:
+    """Finalize an owned draft and create its embedding in one transaction."""
+    with store._connect() as conn:
+        draft = store.get_draft(user_id, entry_id, connection=conn, for_update=True)
+        if draft is None:
+            return None
+        embedding = _embed_text(document_text(draft.title, draft.content))
+        if not store.finalize_draft(user_id, entry_id, connection=conn):
+            return None
+        if not store.upsert_entry_embedding(user_id, entry_id, embedding, EMBEDDING_MODEL_NAME, connection=conn):
+            raise EntryEmbeddingError("Could not store the entry embedding.")
+        return store.get_entry(user_id, entry_id, connection=conn)
 
 
 def edit_entry_for_user(
@@ -112,7 +126,7 @@ def backfill_entry_embeddings(store: DiaryStore, user_id: int) -> int:
             SELECT entry.id, entry.title, entry.content
             FROM entries AS entry
             LEFT JOIN entry_embeddings AS embedded ON embedded.entry_id = entry.id
-            WHERE entry.user_id = %s
+            WHERE entry.user_id = %s AND entry.status = 'saved'
                 AND (embedded.document_version IS DISTINCT FROM %s
                      OR embedded.model_name IS DISTINCT FROM %s)
             ORDER BY entry.id
@@ -254,6 +268,8 @@ def extract_entry_for_user(
     text: str,
     entry_date: str | None = None,
 ) -> dict[str, Any]:
+    if store.get_entry(user_id, entry_id) is None:
+        raise EntryNotFoundError("Entry not found.")
     existing_items = store.list_items(user_id=user_id)
     existing_names = [i["canonical_name"] for i in existing_items if i.get("canonical_name")]
 

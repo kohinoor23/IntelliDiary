@@ -10,9 +10,15 @@
   <script type="module" src="/frontend/js/shared/profile.js?v=display-name"></script>
   <script type="module" src="/frontend/js/shared/search-shortcut.js?v=search-scores"></script>
   <script type="module" src="/frontend/js/shared/sidebar.js?v=errors"></script>
-  <script type="module" src="/frontend/js/pages/entries.js?v=search-scores"></script>
+  <script type="module">
+    if (new URLSearchParams(location.search).has("drafts")) {
+      import("/frontend/js/pages/drafts.js?v=menu");
+    } else {
+      import("/frontend/js/pages/entries.js?v=search-scores");
+    }
+  </script>
   <link rel="stylesheet" href="/frontend/css/dashboard.css?v=search-scores">
-  <link rel="stylesheet" href="/frontend/css/entries.css?v=areas">
+  <link rel="stylesheet" href="/frontend/css/entries.css?v=draft-menu">
 </head>
 <body class="entries-page">
   <div class="app-layout">
@@ -45,7 +51,7 @@
           <li><a href="/areas"><img src="/frontend/icons/layers.svg" alt="">Areas</a></li>
           <li><a href="#"><img src="/frontend/icons/layout-grid.svg" alt="">Templates</a></li>
           <li><a href="#"><img src="/frontend/icons/notebook-pen.svg" alt="">Notes</a></li>
-          <li><a href="#"><img src="/frontend/icons/archive.svg" alt="">Archive</a></li>
+          <li><a href="/entries?drafts=1"><img src="/frontend/icons/drafts.svg" alt="">Drafts</a></li>
         </ul>
       </nav>
       <footer class="sidebar-footer">

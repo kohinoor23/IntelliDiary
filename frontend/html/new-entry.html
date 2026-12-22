@@ -8,7 +8,7 @@
   <script src="/frontend/js/shared/tutorial.js?v=save-dialog"></script>
   <script type="module" src="/frontend/js/shared/profile.js?v=display-name"></script>
   <script type="module" src="/frontend/js/shared/sidebar.js?v=errors"></script>
-  <script type="module" src="/frontend/js/pages/new-entry.js?v=errors"></script>
+  <script type="module" src="/frontend/js/pages/new-entry.js?v=autosave"></script>
   <title>New Entry · IntelliDiary</title>
   <link rel="icon" type="image/svg+xml" href="/frontend/icons/intellidiary-favicon.svg">
   <link rel="stylesheet" href="/frontend/css/dashboard.css?v=slider">
@@ -45,7 +45,7 @@
           <li><a href="/areas"><img src="/frontend/icons/layers.svg" alt="">Areas</a></li>
           <li><a href="#"><img src="/frontend/icons/layout-grid.svg" alt="">Templates</a></li>
           <li><a href="#"><img src="/frontend/icons/notebook-pen.svg" alt="">Notes</a></li>
-          <li><a href="#"><img src="/frontend/icons/archive.svg" alt="">Archive</a></li>
+          <li><a href="/entries?drafts=1"><img src="/frontend/icons/drafts.svg" alt="">Drafts</a></li>
         </ul>
       </nav>
       <footer class="sidebar-footer">
@@ -104,7 +104,8 @@
           </div>
           <div class="entry-actions" role="group" aria-label="Entry actions">
             <a href="/entries" id="cancel-entry-edit" class="entry-edit-cancel" hidden>Cancel</a>
-            <button type="button" class="entry-save" id="save-entry" aria-haspopup="dialog">Save entry</button>
+            <button type="button" class="entry-save entry-save-draft" id="save-draft">Save to Draft</button>
+            <button type="button" class="entry-save" id="save-entry" aria-haspopup="dialog">Save</button>
           </div>
         </div>
       </main>

@@ -20,7 +20,7 @@ class Entry(BaseModel):
 
     id: str | None = None
     user_id: str | None = None
-    title: str = Field(..., min_length=1)
+    title: str = ""
     content: str = ""
     entry_type: EntryType = "one_time"
     entry_date: date | None = None
